@@ -1,6 +1,27 @@
 @page "/not-found"
+@layout MainLayout
+@implements IDisposable
+@inject LanguageState Lang
 
-<main class="wrap intro" id="conteudo" tabindex="-1">
-    <h1><span class="lang-pt">Página não encontrada</span><span class="lang-en">Page not found</span></h1>
-    <p><a href="./"><span class="lang-pt">Voltar ao City Fly</span><span class="lang-en">Return to City Fly</span></a></p>
+<PageTitle>@Lang.T("Página não encontrada | City Fly", "Page not found | City Fly")</PageTitle>
+
+<main class="wrap content-page" id="conteudo" tabindex="-1">
+    <section class="info-card status-card" aria-labelledby="not-found-title">
+        <p class="status-badge" aria-hidden="true">404</p>
+        <h1 id="not-found-title">@Lang.T("Página não encontrada", "Page not found")</h1>
+        <p class="lead">@Lang.T(
+            "O endereço que você tentou acessar não existe ou foi movido. Use o menu acima ou um dos atalhos abaixo para continuar.",
+            "The address you tried to open does not exist or has moved. Use the menu above or one of the shortcuts below to continue.")</p>
+        <div class="status-actions">
+            <a class="button-link" href="./">@Lang.T("Ir para a busca", "Go to search")</a>
+            <a class="button-link secondary" href="sobre">@Lang.T("Sobre", "About")</a>
+            <a class="button-link secondary" href="creditos">@Lang.T("Créditos", "Credits")</a>
+        </div>
+    </section>
 </main>
+
+@code {
+    protected override void OnInitialized() => Lang.Changed += OnLanguageChanged;
+    private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Lang.Changed -= OnLanguageChanged;
+}

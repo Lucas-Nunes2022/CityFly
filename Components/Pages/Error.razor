@@ -1,6 +1,27 @@
 @page "/Error"
+@layout MainLayout
+@implements IDisposable
+@inject LanguageState Lang
 
-<main class="wrap intro" id="conteudo" tabindex="-1">
-    <h1><span class="lang-pt">Ocorreu um erro</span><span class="lang-en">Something went wrong</span></h1>
-    <p><a href="./"><span class="lang-pt">Voltar ao City Fly</span><span class="lang-en">Return to City Fly</span></a></p>
+<PageTitle>@Lang.T("Ocorreu um erro | City Fly", "Something went wrong | City Fly")</PageTitle>
+
+<main class="wrap content-page" id="conteudo" tabindex="-1">
+    <section class="info-card status-card" aria-labelledby="error-title">
+        <p class="status-badge status-badge-error" aria-hidden="true">@Lang.T("Erro", "Error")</p>
+        <h1 id="error-title">@Lang.T("Ocorreu um erro inesperado", "Something went wrong")</h1>
+        <p class="lead">@Lang.T(
+            "Não foi possível concluir esta solicitação agora. Você pode recarregar a página ou voltar para a tela inicial.",
+            "This request could not be completed right now. You can reload the page or return to the home screen.")</p>
+        <div class="status-actions">
+            <a class="button-link" href="./">@Lang.T("Voltar para o início", "Return home")</a>
+            <a class="button-link secondary" href="sobre">@Lang.T("Sobre", "About")</a>
+            <a class="button-link secondary" href="creditos">@Lang.T("Créditos", "Credits")</a>
+        </div>
+    </section>
 </main>
+
+@code {
+    protected override void OnInitialized() => Lang.Changed += OnLanguageChanged;
+    private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Lang.Changed -= OnLanguageChanged;
+}
