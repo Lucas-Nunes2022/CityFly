@@ -35,7 +35,15 @@
                 <dt>@T("Origem provável", "Likely origin")</dt><dd>@origin</dd>
             }
             <dt>@T("Última altitude recebida", "Last reported altitude")</dt>
-            <dd>@(Row.Aircraft.Track.Altitude is { } altitude ? $"{altitude:N0} ft" : T("Não informada", "Unavailable"))</dd>
+            <dd>@FormatAltitude(Row.Aircraft.Track.Altitude)</dd>
+            @if (Row.Aircraft.Speed is { } speed)
+            {
+                <dt>@T("Velocidade", "Ground speed")</dt><dd>@FormatSpeed(speed)</dd>
+            }
+            @if (Row.Aircraft.Heading is { } heading)
+            {
+                <dt>@T("Direção", "Heading")</dt><dd>@FormatHeading(heading)</dd>
+            }
             @if (Row.Interpolated)
             {
                 <dt>@T("Trajeto", "Track")</dt><dd>@T("Passagem interpolada entre posições recebidas.", "Overflight interpolated between reported positions.")</dd>
@@ -80,6 +88,18 @@
 </article>
 
 @code {
+    private static readonly (string Pt, string En)[] Directions =
+    [
+        ("Norte", "North"),
+        ("Nordeste", "Northeast"),
+        ("Leste", "East"),
+        ("Sudeste", "Southeast"),
+        ("Sul", "South"),
+        ("Sudoeste", "Southwest"),
+        ("Oeste", "West"),
+        ("Noroeste", "Northwest")
+    ];
+
     [Parameter, EditorRequired] public FlightRow Row { get; set; } = default!;
     [Parameter, EditorRequired] public TimeZoneInfo Zone { get; set; } = default!;
     [Parameter] public bool English { get; set; }
@@ -95,6 +115,8 @@
     private int? index;
     private GroundAddress? address;
     private int SelectedIndex => Math.Clamp(index ?? (Row.Status == FlightStatus.Approaching ? 1 : 0), 0, Row.Points.Count - 1);
+    private System.Globalization.CultureInfo Culture => System.Globalization.CultureInfo.GetCultureInfo(English ? "en" : "pt-BR");
+
     private string MapUrl
     {
         get
@@ -142,7 +164,7 @@
         addressLoading = true;
         try
         {
-            var found = await Sources.AddressAsync(point, lifetime.Token);
+            var found = await Sources.AddressAsync(point, English, lifetime.Token);
             if (point == Row.Points[SelectedIndex].Position)
             {
                 address = found;
@@ -159,9 +181,32 @@
         }
     }
 
+    private string FormatAltitude(int? altitude)
+    {
+        if (altitude is not { } feet)
+            return T("Não informada", "Unavailable");
+        var meters = (int)Math.Round(feet * 0.3048);
+        return $"{feet.ToString("N0", Culture)} ft (~{meters.ToString("N0", Culture)} m)";
+    }
+
+    private string FormatSpeed(double knots)
+    {
+        var kmh = (int)Math.Round(knots * 1.852);
+        return $"{Math.Round(knots).ToString("N0", Culture)} kt (~{kmh.ToString("N0", Culture)} km/h)";
+    }
+
+    private string FormatHeading(double heading)
+    {
+        var normalized = ((heading % 360) + 360) % 360;
+        var sector = (int)Math.Round(normalized / 45) % 8;
+        var label = English ? Directions[sector].En : Directions[sector].Pt;
+        return $"{label} ({Math.Round(normalized):0}°)";
+    }
+
     private string Local(DateTimeOffset time, string format) => TimeZoneInfo.ConvertTime(time, Zone).ToString(format);
     private string T(string portuguese, string english) => English ? english : portuguese;
     private static string Coordinate(Point point) => FormattableString.Invariant($"{point.Lat:F5}, {point.Lon:F5}");
+
     public void Dispose()
     {
         lifetime.Cancel();

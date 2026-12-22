@@ -1,0 +1,121 @@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+<div id="@($"{mapId}-wrap")" class="visual-map-wrap" aria-hidden="true">
+    <div id="@mapId" class="visual-map" tabindex="-1"></div>
+    <div class="map-legend">
+        @if (AddressPoint is not null)
+        {
+            <span><i class="legend-dot legend-address"></i>@T("Endereço (raio de 500 m)", "Address (500 m radius)")</span>
+        }
+        else
+        {
+            <span><i class="legend-dot legend-area"></i>@(City.Approximate ? T("Área aproximada (10 km)", "Approximate area (10 km)") : T("Limite do município", "Municipality boundary"))</span>
+        }
+        @if (!ArchiveOnly)
+        {
+            <span><i class="legend-dot legend-overhead"></i>@T("Sobre a cidade", "Overhead")</span>
+            <span><i class="legend-dot legend-approaching"></i>@T("Estimado", "Estimated")</span>
+        }
+        <span><i class="legend-dot legend-passed"></i>@(ArchiveOnly ? T("Sobrevoo no período", "Overflight in period") : T("Já passou", "Passed"))</span>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public City City { get; set; } = default!;
+    [Parameter] public Point? AddressPoint { get; set; }
+    [Parameter, EditorRequired] public IReadOnlyList<FlightRow> Flights { get; set; } = [];
+    [Parameter, EditorRequired] public TimeZoneInfo Zone { get; set; } = default!;
+    [Parameter] public bool ArchiveOnly { get; set; }
+    [Parameter] public bool English { get; set; }
+
+    private readonly string mapId = "map-" + Guid.NewGuid().ToString("N");
+    private bool mounted;
+    private string? lastSignature;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        mounted = true;
+        var payload = BuildPayload();
+        var signature = System.Text.Json.JsonSerializer.Serialize(payload);
+        if (!firstRender && signature == lastSignature)
+            return;
+        lastSignature = signature;
+        try
+        {
+            await JS.InvokeVoidAsync("cityFlyMap.render", mapId, payload);
+        }
+        catch (JSException) { }
+        catch (InvalidOperationException) { }
+    }
+
+    private object BuildPayload()
+    {
+        var viewKey = AddressPoint is { } addr
+            ? FormattableString.Invariant($"addr:{addr.Lat:F5},{addr.Lon:F5}")
+            : $"city:{City.Id}";
+
+        var markers = new List<object>();
+        foreach (var row in Flights.Take(60))
+        {
+            if (row.Points.Count == 0)
+                continue;
+            var mainPoint = row.Status == FlightStatus.Approaching ? row.Points[0] : row.Points[^1];
+            var timeText = TimeZoneInfo.ConvertTime(row.EventTime, Zone)
+                .ToString(ArchiveOnly ? T("dd/MM HH:mm", "MMM d HH:mm") : "HH:mm",
+                    System.Globalization.CultureInfo.GetCultureInfo(English ? "en" : "pt-BR"));
+            var parts = new List<string> { timeText };
+            if (row.Aircraft.Track.Altitude is { } alt)
+            {
+                var meters = (int)Math.Round(alt * 0.3048);
+                parts.Add($"{alt:N0} ft (~{meters:N0} m)");
+            }
+
+            markers.Add(new
+            {
+                lat = mainPoint.Position.Lat,
+                lon = mainPoint.Position.Lon,
+                name = row.Aircraft.Name,
+                model = row.Aircraft.Model ?? row.Aircraft.Type,
+                meta = string.Join(" · ", parts),
+                status = row.Status switch
+                {
+                    FlightStatus.Overhead => "overhead",
+                    FlightStatus.Approaching => "approaching",
+                    _ => "passed"
+                },
+                rotorcraft = row.Aircraft.IsRotorcraft,
+                heading = row.Aircraft.Heading,
+                path = row.Points.Count > 1
+                    ? row.Points.Select(p => new { lat = p.Position.Lat, lon = p.Position.Lon }).ToArray()
+                    : null
+            });
+        }
+
+        return new
+        {
+            viewKey,
+            center = new { lat = City.Center.Lat, lon = City.Center.Lon },
+            addressPoint = AddressPoint is { } a ? new { lat = a.Lat, lon = a.Lon } : null,
+            polygons = AddressPoint is null && !City.Approximate
+                ? City.Borders.Select(poly => poly.Select(ring => ring.Select(p => new { lat = p.Lat, lon = p.Lon }).ToArray()).ToArray()).ToArray()
+                : null,
+            flights = markers
+        };
+    }
+
+    private string T(string portuguese, string english) => English ? english : portuguese;
+
+    public async ValueTask DisposeAsync()
+    {
+        if (!mounted)
+            return;
+        try
+        {
+            await JS.InvokeVoidAsync("cityFlyMap.destroy", mapId);
+        }
+        catch (JSException) { }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+    }
+}

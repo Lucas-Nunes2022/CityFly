@@ -1,0 +1,65 @@
+@page "/sobre"
+@implements IDisposable
+@inject LanguageState Lang
+
+<PageTitle>@Lang.T("Sobre | City Fly", "About | City Fly")</PageTitle>
+
+<main class="wrap content-page" id="conteudo" tabindex="-1">
+    <h1>@Lang.T("Sobre o City Fly", "About City Fly")</h1>
+    <p class="lead">@Lang.T(
+        "O City Fly permite consultar aviões, helicópteros e outras aeronaves com posição pública que estão passando, podem passar em breve ou já passaram por uma cidade ou endereço.",
+        "City Fly lets you check planes, helicopters, and other aircraft with public position data that are overhead, may pass soon, or have already passed over a city or street address.")</p>
+
+    <section class="info-card" aria-labelledby="como-interpretar">
+        <h2 id="como-interpretar">@Lang.T("Como interpretar os resultados", "How to read the results")</h2>
+        <ul class="info-list">
+            <li>
+                <strong>@Lang.T("Sobre a cidade", "Overhead")</strong>:
+                @Lang.T("indica uma aeronave com posição recente dentro dos limites do município. Quando o mapa fornece apenas o centro, usamos uma área aproximada de 10 km.",
+                    "shows an aircraft with a recent position inside the municipality boundary. When only the city center is available, an approximate 10 km radius is used.")
+            </li>
+            <li>
+                <strong>@Lang.T("Próximas passagens estimadas", "Estimated arrivals overhead")</strong>:
+                @Lang.T("projeta a trajetória até 25 minutos à frente usando rumo e velocidade recentes. O destino exibido vem da rota habitual do indicativo e pode variar no dia.",
+                    "projects the path up to 25 minutes ahead using recent heading and speed. The displayed destination comes from the usual route for the callsign and may vary on a given day.")
+            </li>
+            <li>
+                <strong>@Lang.T("Já passaram hoje", "Passed today")</strong>:
+                @Lang.T("usa o horário local da cidade e as posições coletadas desde o início do monitoramento local. Trechos entre posições só são interpolados quando há pontos próximos e distância plausível.",
+                    "uses the city's local time and positions collected since local monitoring began. Segments between positions are interpolated only when points are close in time and distance.")
+            </li>
+            <li>
+                <strong>@Lang.T("Busca por endereço (últimas 48 horas)", "Street address search (past 48 hours)")</strong>:
+                @Lang.T("procura o último sobrevoo a até 500 metros do ponto informado nos registros locais coletados.",
+                    "finds the latest overflight within 500 meters of the address in locally collected records.")
+            </li>
+            <li>
+                <strong>@Lang.T("Busca de períodos anteriores", "Past time periods")</strong>:
+                @Lang.T("disponível tanto para cidade quanto para endereço. Consulta o arquivo histórico público do ADS-B.lol (ontem, semana passada, mês passado ou até 31 dias terminando até ontem, no horário local), exibindo até 120 passagens mais recentes.",
+                    "available for both city and street address searches. Queries the public ADS-B.lol historical archive (yesterday, last week, last month, or up to 31 days ending yesterday in local time), showing up to the 120 most recent overflights.")
+            </li>
+        </ul>
+    </section>
+
+    <section class="info-card" aria-labelledby="cobertura">
+        <h2 id="cobertura">@Lang.T("Cobertura e limitações", "Coverage and limitations")</h2>
+        <p>@Lang.T(
+            "Os dados dependem de receptores voluntários de sinais ADS-B. Aeronaves pequenas, voos em baixa altitude, helicópteros ou tráfego sem posição pública transmitida podem não aparecer na lista. O arquivo histórico também pode apresentar atrasos ou lacunas de cobertura.",
+            "Data relies on volunteer ADS-B receivers. Small aircraft, low-altitude flights, helicopters, or traffic without public position broadcasts may not appear. The historical archive may also have delays or coverage gaps.")</p>
+    </section>
+
+    <section class="info-card" aria-labelledby="privacidade">
+        <h2 id="privacidade">@Lang.T("Privacidade", "Privacy")</h2>
+        <p>@Lang.T(
+            "Os endereços digitados são enviados ao serviço de geocodificação apenas para obter as coordenadas e não são gravados no banco de dados local. Em consultas de períodos anteriores, as coordenadas e o intervalo de datas são enviados ao arquivo histórico público. O idioma e as cidades recentes ficam salvos apenas no seu navegador.",
+            "Typed street addresses are sent to the geocoding service solely to resolve coordinates and are not stored in the local database. Historical searches send coordinates and date ranges to the public archive service. Language preference and recent cities are stored only in your browser.")</p>
+    </section>
+
+    <p class="back-link"><a href="./">@Lang.T("← Voltar para a busca", "← Back to search")</a></p>
+</main>
+
+@code {
+    protected override void OnInitialized() => Lang.Changed += OnLanguageChanged;
+    private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Lang.Changed -= OnLanguageChanged;
+}

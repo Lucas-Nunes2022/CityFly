@@ -11,11 +11,12 @@ internal sealed class FlightStore
     {
         var path = Path.GetFullPath(config["Tracking:Database"] ?? "App_Data/flights.db", environment.ContentRootPath);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        connectionString = new SqliteConnectionStringBuilder { DataSource = path }.ToString();
+        connectionString = new SqliteConnectionStringBuilder { DataSource = path, DefaultTimeout = 5 }.ToString();
         using var connection = Open();
         using var command = connection.CreateCommand();
         command.CommandText = """
             PRAGMA journal_mode=WAL;
+            PRAGMA synchronous=NORMAL;
             CREATE TABLE IF NOT EXISTS Cities (Id TEXT PRIMARY KEY, City TEXT NOT NULL, Started INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS Passages (
               CityId TEXT NOT NULL, Id TEXT NOT NULL, LastSeen INTEGER NOT NULL, Row TEXT NOT NULL,
@@ -102,6 +103,9 @@ internal sealed class FlightStore
     {
         var connection = new SqliteConnection(connectionString);
         connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "PRAGMA busy_timeout=5000;";
+        command.ExecuteNonQuery();
         return connection;
     }
 }

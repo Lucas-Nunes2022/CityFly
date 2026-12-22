@@ -33,6 +33,9 @@ public sealed class FlightMonitor : BackgroundService
         Register(DefaultCity);
     }
 
+    public City? FindCity(string? id) =>
+        !string.IsNullOrWhiteSpace(id) && watches.TryGetValue(id, out var watch) ? watch.City : null;
+
     public void Register(City city)
     {
         lock (registration)

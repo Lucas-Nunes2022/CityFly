@@ -38,15 +38,16 @@ public sealed class PublicData(IHttpClientFactory clients, IMemoryCache cache, I
         return found;
     }
 
-    public async Task<GroundAddress?> AddressAsync(Point point, CancellationToken token)
+    public async Task<GroundAddress?> AddressAsync(Point point, bool english, CancellationToken token)
     {
         var lat = point.Lat.ToString("F4", CultureInfo.InvariantCulture);
         var lon = point.Lon.ToString("F4", CultureInfo.InvariantCulture);
-        var key = $"address:{lat},{lon}";
+        var language = english ? "en" : "pt-BR";
+        var key = $"address:{language}:{lat},{lon}";
         if (cache.TryGetValue<GroundAddress>(key, out var cached))
             return cached;
 
-        using var data = await GetAsync($"{Geocoder}/reverse?lat={lat}&lon={lon}&format=jsonv2&zoom=17&accept-language=pt-BR",
+        using var data = await GetAsync($"{Geocoder}/reverse?lat={lat}&lon={lon}&format=jsonv2&zoom=17&accept-language={language}",
             geocoding, token, missingAllowed: true);
         GroundAddress? result = null;
         if (data is not null && data.RootElement.TryGetProperty("address", out var address))

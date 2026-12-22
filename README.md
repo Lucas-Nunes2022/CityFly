@@ -10,7 +10,7 @@ dotnet run --project CityFly.csproj --launch-profile http
 
 Abra http://localhost:5095. São Roque, SP, começa a ser monitorada na inicialização. Para consultar outro local, escolha o país, informe o estado se desejar, digite a cidade ou o endereço e pressione Enter. Quando a busca encontra mais de um resultado, a página exibe uma lista de locais para seleção.
 
-Na busca por **Endereço**, escolha **Semana passada**, **Mês passado** ou **Escolher datas** para consultar sobrevoos anteriores ao início do monitoramento local. Semana passada vai de segunda a domingo. Mês passado é o mês civil anterior. O intervalo personalizado aceita até 31 dias terminando até ontem. As datas seguem o fuso horário do endereço pesquisado.
+Na busca por **Cidade** ou **Endereço**, escolha **Ontem**, **Semana passada**, **Mês passado** ou **Escolher datas** para consultar sobrevoos anteriores ao início do monitoramento local. Semana passada vai de segunda a domingo. Mês passado é o mês civil anterior. O intervalo personalizado aceita até 31 dias terminando até ontem. As datas seguem o fuso horário local pesquisado.
 
 ## Hospedar
 

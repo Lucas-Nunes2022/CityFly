@@ -1,9 +1,110 @@
 ﻿@inherits LayoutComponentBase
+@implements IDisposable
+@inject LanguageState Lang
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
 
 <a class="skip" href="#conteudo"><span class="lang-pt">Pular para o conteúdo</span><span class="lang-en">Skip to content</span></a>
+
+<header class="site-header" @onkeydown="HandleKeyDown">
+    <div class="wrap header-content">
+        <a href="./" class="brand" aria-label="@Lang.T("City Fly, início", "City Fly, home")" @onclick="CloseMenu">
+            <span class="brand-mark" aria-hidden="true">✈</span> City Fly
+        </a>
+        <div class="header-controls">
+            <div class="language">
+                <label for="language">@Lang.T("Idioma", "Language")</label>
+                <select id="language" value="@Lang.Code" @onchange="ChangeLanguageAsync">
+                    <option value="pt-BR" lang="pt-BR">Português</option>
+                    <option value="en" lang="en">English</option>
+                </select>
+            </div>
+            <button type="button" class="menu-toggle"
+                    aria-expanded="@menuOpen.ToString().ToLowerInvariant()"
+                    aria-controls="site-nav"
+                    aria-label="@(menuOpen ? Lang.T("Fechar menu", "Close menu") : Lang.T("Abrir menu", "Open menu"))"
+                    @onclick="ToggleMenu">
+                <span class="menu-icon" aria-hidden="true">@(menuOpen ? "✕" : "☰")</span>
+                <span>@Lang.T("Menu", "Menu")</span>
+            </button>
+        </div>
+    </div>
+    @if (menuOpen)
+    {
+        <nav id="site-nav" class="site-nav" aria-label="@Lang.T("Menu principal", "Main navigation")">
+            <ul class="wrap nav-list">
+                <li><NavLink href="" Match="NavLinkMatch.All" @onclick="CloseMenu">@Lang.T("Início", "Home")</NavLink></li>
+                <li><NavLink href="sobre" @onclick="CloseMenu">@Lang.T("Sobre", "About")</NavLink></li>
+                <li><NavLink href="creditos" @onclick="CloseMenu">@Lang.T("Créditos", "Credits")</NavLink></li>
+            </ul>
+        </nav>
+    }
+</header>
+
 @Body
+
+<footer class="wrap site-footer" id="fontes" tabindex="-1">
+    <p class="footer-links">
+        <a href="sobre">@Lang.T("Sobre o City Fly", "About City Fly")</a> ·
+        <a href="creditos">@Lang.T("Créditos e fontes de dados", "Credits and data sources")</a> ·
+        <a href="/dados/voos" download="city-fly-voos.json">@Lang.T("Baixar registros de voo (JSON)", "Download flight records (JSON)")</a>
+    </p>
+    <p>@Lang.T("Dados públicos de posições ADS-B, rotas e OpenStreetMap. Veja as licenças completas em Créditos.",
+        "Public ADS-B position data, routes, and OpenStreetMap. See full licenses under Credits.")</p>
+</footer>
 
 <div id="blazor-error-ui" data-nosnippet>
     <span class="lang-pt">O City Fly encontrou um erro.</span><span class="lang-en">City Fly encountered an error.</span>
     <a href="." class="reload"><span class="lang-pt">Recarregar página</span><span class="lang-en">Reload page</span></a>
 </div>
+
+@code {
+    private bool menuOpen;
+
+    protected override void OnInitialized()
+    {
+        Lang.Changed += OnLanguageChanged;
+        Navigation.LocationChanged += OnLocationChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+        var saved = await JS.InvokeAsync<string>("cityFlyLanguage.get");
+        Lang.Set(saved == "en");
+    }
+
+    private async Task ChangeLanguageAsync(ChangeEventArgs args)
+    {
+        var english = args.Value?.ToString() == "en";
+        Lang.Set(english);
+        await JS.InvokeVoidAsync("cityFlyLanguage.set", Lang.Code);
+    }
+
+    private void ToggleMenu() => menuOpen = !menuOpen;
+    private void CloseMenu() => menuOpen = false;
+
+    private void HandleKeyDown(KeyboardEventArgs args)
+    {
+        if (menuOpen && args.Key == "Escape")
+            menuOpen = false;
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        if (menuOpen)
+        {
+            menuOpen = false;
+            StateHasChanged();
+        }
+    }
+
+    private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Lang.Changed -= OnLanguageChanged;
+        Navigation.LocationChanged -= OnLocationChanged;
+    }
+}

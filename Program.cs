@@ -19,6 +19,7 @@ builder.Services.AddSingleton<PublicData>();
 builder.Services.AddSingleton<HistoricalFlights>();
 builder.Services.AddSingleton<FlightMonitor>();
 builder.Services.AddHostedService(services => services.GetRequiredService<FlightMonitor>());
+builder.Services.AddScoped<LanguageState>();
 
 var app = builder.Build();
 

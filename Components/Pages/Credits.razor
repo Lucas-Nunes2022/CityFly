@@ -1,0 +1,74 @@
+@page "/creditos"
+@implements IDisposable
+@inject LanguageState Lang
+@inject PublicData Sources
+
+<PageTitle>@Lang.T("Créditos | City Fly", "Credits | City Fly")</PageTitle>
+
+<main class="wrap content-page" id="conteudo" tabindex="-1">
+    <h1>@Lang.T("Créditos e fontes de dados", "Credits and data sources")</h1>
+    <p class="lead">@Lang.T(
+        "O City Fly combina dados públicos abertos de rastreamento aéreo, rotas habituais e mapas colaborativos.",
+        "City Fly combines open public flight-tracking data, usual routes, and collaborative map data.")</p>
+
+    <section class="info-card" aria-labelledby="fontes-lista">
+        <h2 id="fontes-lista">@Lang.T("Fontes utilizadas", "Sources used")</h2>
+        <ul class="info-list">
+            <li>
+                <strong>@Lang.T("Posições em tempo real", "Live aircraft positions")</strong>:
+                @if (Sources.UsesFlyItaly)
+                {
+                    <span><a href="https://flyitalyadsb.com/" target="_blank" rel="noopener noreferrer">FlyItalyADSB</a>
+                        · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>
+                        (@Lang.T("provedor ativo", "active provider")).</span>
+                }
+                else
+                {
+                    <span><a href="https://www.adsb.lol/" target="_blank" rel="noopener noreferrer">ADS-B.lol</a>
+                        · <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener noreferrer">ODbL 1.0</a>
+                        (@Lang.T("provedor ativo", "active provider")).</span>
+                }
+            </li>
+            <li>
+                <strong>@Lang.T("Arquivo histórico de sobrevoos", "Historical overflight archive")</strong>:
+                <a href="https://www.adsb.lol/docs/open-data/historical" target="_blank" rel="noopener noreferrer">@Lang.T("Arquivo histórico público do ADS-B.lol", "Public ADS-B.lol historical archive")</a>
+                @Lang.T("indexado via", "indexed via")
+                <a href="https://adsb.exposed/" target="_blank" rel="noopener noreferrer">adsb.exposed</a>
+                · <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener noreferrer">ODbL 1.0</a>.
+            </li>
+            <li>
+                <strong>@Lang.T("Rotas habituais e tipos de aeronave", "Usual routes and aircraft types")</strong>:
+                <a href="https://github.com/vradarserver/standing-data" target="_blank" rel="noopener noreferrer">Virtual Radar Server Standing Data</a>
+                · <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener noreferrer">CC0 1.0</a>,
+                @Lang.T("com", "with")
+                <a href="https://www.virtualradarserver.co.uk/Credits.aspx" target="_blank" rel="noopener noreferrer">@Lang.T("créditos aos colaboradores", "credits to contributors")</a>.
+            </li>
+            <li>
+                <strong>@Lang.T("Mapa visual, limites municipais e endereços", "Visual map, municipal boundaries and addresses")</strong>:
+                <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">@Lang.T("© colaboradores do OpenStreetMap", "© OpenStreetMap contributors")</a>
+                @Lang.T("via", "via")
+                <a href="https://operations.osmfoundation.org/policies/nominatim/" target="_blank" rel="noopener noreferrer">Nominatim</a>
+                @Lang.T("e", "and")
+                <a href="https://leafletjs.com/" target="_blank" rel="noopener noreferrer">Leaflet</a>.
+            </li>
+        </ul>
+    </section>
+
+    <section class="info-card" aria-labelledby="dados-abertos">
+        <h2 id="dados-abertos">@Lang.T("Exportação dos registros locais", "Local records export")</h2>
+        <p>@Lang.T(
+            "Os registros coletados nas últimas 48 horas ficam disponíveis em formato JSON com indicação da fonte de cada aeronave.",
+            "Records collected over the past 48 hours are available in JSON format with the source credited for each aircraft.")</p>
+        <p class="export-action">
+            <a class="button-link" href="/dados/voos" download="city-fly-voos.json">@Lang.T("Baixar registros de voo em JSON", "Download flight records as JSON")</a>
+        </p>
+    </section>
+
+    <p class="back-link"><a href="./">@Lang.T("← Voltar para a busca", "← Back to search")</a></p>
+</main>
+
+@code {
+    protected override void OnInitialized() => Lang.Changed += OnLanguageChanged;
+    private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Lang.Changed -= OnLanguageChanged;
+}
