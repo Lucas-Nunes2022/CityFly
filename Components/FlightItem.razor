@@ -1,0 +1,162 @@
+@implements IDisposable
+@inject PublicData Sources
+
+<article class="flight">
+    <div class="flight-summary">
+        <div>
+            <h4>@Row.Aircraft.Name</h4>
+            <p class="model">@(Row.Aircraft.Model ?? Row.Aircraft.Type ?? T("Modelo não informado", "Model unavailable"))</p>
+            @if (Row.Aircraft.IsRotorcraft)
+            {
+                <p class="aircraft-kind">@(Row.Aircraft.IsHelicopter ? T("Helicóptero", "Helicopter")
+                    : T("Aeronave de asas rotativas", "Rotorcraft"))</p>
+            }
+        </div>
+        <p class="destination"><span>@T("Destino provável", "Likely destination")</span>
+            @(route?.Destination.ToString() ?? (routeLoading ? T("Consultando…", "Checking…") : T("Não informado", "Unavailable")))</p>
+        <p class="flight-time"><span>@(Row.Status == FlightStatus.Approaching ? T("Estimativa", "Estimated time") : T("Passagem", "Overflight time"))</span>
+            <time datetime="@Row.EventTime.ToString("O")">@Local(Row.EventTime, "HH:mm")</time>
+        </p>
+    </div>
+    <details>
+        <summary>@T("Detalhes de", "Details for") @Row.Aircraft.Name</summary>
+        <dl class="flight-facts">
+            <dt>@T("Matrícula", "Registration")</dt><dd>@(Row.Aircraft.Registration ?? T("Não informada", "Unavailable"))</dd>
+            <dt>@T("Tipo ICAO", "ICAO type")</dt><dd>@(Row.Aircraft.Type ?? T("Não informado", "Unavailable"))</dd>
+            @if (route?.Origin is { } origin)
+            {
+                <dt>@T("Origem provável", "Likely origin")</dt><dd>@origin</dd>
+            }
+            <dt>@T("Última altitude recebida", "Last reported altitude")</dt>
+            <dd>@(Row.Aircraft.Track.Altitude is { } altitude ? $"{altitude:N0} ft" : T("Não informada", "Unavailable"))</dd>
+            @if (Row.Interpolated)
+            {
+                <dt>@T("Trajeto", "Track")</dt><dd>@T("Passagem interpolada entre posições recebidas.", "Overflight interpolated between reported positions.")</dd>
+            }
+        </dl>
+        <div class="ground">
+            <label for="@pointId">@T("Ponto do trajeto", "Track point")</label>
+            <select id="@pointId" value="@SelectedIndex" @onchange="ChangePoint">
+                @for (var index = 0; index < Row.Points.Count; index++)
+                {
+                    var point = Row.Points[index];
+                    var predicted = Row.Status == FlightStatus.Approaching && index == 1;
+                    <option value="@index">@Local(point.Time, "HH:mm:ss") · @Coordinate(point.Position) @(predicted ? T("(estimado)", "(estimated)") : "")</option>
+                }
+            </select>
+            <div class="point-actions">
+                <button type="button" class="secondary" @onclick="FindAddressAsync" disabled="@addressLoading">@T("Consultar bairro e rua", "Look up street and neighborhood")</button>
+                <a href="@MapUrl" target="_blank" rel="noopener noreferrer">@T("Ponto no mapa (nova aba)", "Point on map (new tab)")</a>
+            </div>
+            <p class="hint" role="status" aria-atomic="true">
+                @if (addressLoading)
+                {
+                    @T("Consultando endereço…", "Looking up address…")
+                }
+                else if (addressFailed)
+                {
+                    @T("Endereço indisponível para este ponto.", "Address unavailable for this point.")
+                }
+                else if (address is not null)
+                {
+                    <strong>@T("Endereço aproximado no solo", "Approximate address on the ground")</strong>
+                    <span> · @T("Bairro", "Neighborhood"): @(address.Neighborhood ?? T("não informado", "unavailable"))</span>
+                    <span> · @T("Rua", "Street"): @(address.Road ?? T("não informada", "unavailable"))</span>
+                    @if (address.Locality is not null)
+                    {
+                        <span> · @address.Locality</span>
+                    }
+                }
+            </p>
+        </div>
+    </details>
+</article>
+
+@code {
+    [Parameter, EditorRequired] public FlightRow Row { get; set; } = default!;
+    [Parameter, EditorRequired] public TimeZoneInfo Zone { get; set; } = default!;
+    [Parameter] public bool English { get; set; }
+
+    private readonly CancellationTokenSource lifetime = new();
+    private readonly string pointId = "point-" + Guid.NewGuid().ToString("N");
+    private string? loadedCallsign;
+    private FlightRoute? route;
+    private bool routeLoading;
+    private bool addressLoading;
+    private bool addressFailed;
+    private int? index;
+    private GroundAddress? address;
+    private int SelectedIndex => Math.Clamp(index ?? (Row.Status == FlightStatus.Approaching ? 1 : 0), 0, Row.Points.Count - 1);
+    private string MapUrl
+    {
+        get
+        {
+            var point = Row.Points[SelectedIndex].Position;
+            return FormattableString.Invariant($"https://www.openstreetmap.org/?mlat={point.Lat:F5}&mlon={point.Lon:F5}#map=16/{point.Lat:F5}/{point.Lon:F5}");
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var callsign = Row.Aircraft.Callsign;
+        if (loadedCallsign == callsign)
+            return;
+        loadedCallsign = callsign;
+        if (Sources.TryRoute(callsign, out route))
+            return;
+        routeLoading = true;
+        try
+        {
+            var found = await Sources.RouteAsync(callsign, lifetime.Token);
+            if (loadedCallsign == callsign)
+                route = found;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException) { }
+        finally
+        {
+            if (loadedCallsign == callsign)
+                routeLoading = false;
+        }
+    }
+
+    private void ChangePoint(ChangeEventArgs args)
+    {
+        index = int.Parse(args.Value!.ToString()!);
+        address = null;
+        addressFailed = false;
+    }
+
+    private async Task FindAddressAsync()
+    {
+        var point = Row.Points[SelectedIndex].Position;
+        address = null;
+        addressFailed = false;
+        addressLoading = true;
+        try
+        {
+            var found = await Sources.AddressAsync(point, lifetime.Token);
+            if (point == Row.Points[SelectedIndex].Position)
+            {
+                address = found;
+                addressFailed = found is null;
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException)
+        {
+            addressFailed = true;
+        }
+        finally
+        {
+            addressLoading = false;
+        }
+    }
+
+    private string Local(DateTimeOffset time, string format) => TimeZoneInfo.ConvertTime(time, Zone).ToString(format);
+    private string T(string portuguese, string english) => English ? english : portuguese;
+    private static string Coordinate(Point point) => FormattableString.Invariant($"{point.Lat:F5}, {point.Lon:F5}");
+    public void Dispose()
+    {
+        lifetime.Cancel();
+        lifetime.Dispose();
+    }
+}

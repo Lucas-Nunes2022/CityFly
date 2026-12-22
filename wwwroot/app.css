@@ -1,0 +1,107 @@
+:root {
+    color-scheme: light;
+    font-family: "Segoe UI", system-ui, sans-serif;
+    color: #142844;
+    background: #f4f7fb;
+    line-height: 1.55;
+    --muted: #485c73;
+    --line: #ccd8e5;
+    --blue: #134d96;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+a { color: var(--blue); text-underline-offset: .2em; }
+button, input, select { font: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: wait; opacity: .75; }
+:focus-visible { outline: 3px solid #1356a4; outline-offset: 4px; }
+[tabindex="-1"]:focus:not(:focus-visible) { outline: none; }
+
+.wrap { width: min(100% - 2.5rem, 53rem); margin-inline: auto; }
+.site-header { color: white; background: #102641; }
+.site-header :focus-visible { outline-color: #ffda78; }
+.header-content { min-height: 4.5rem; display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+.brand { display: inline-flex; align-items: center; gap: .6rem; color: #fff; text-decoration: none; font-weight: 750; font-size: 1.22rem; }
+.brand-mark { display: inline-grid; place-items: center; inline-size: 2.15rem; block-size: 2.15rem; border-radius: .65rem; background: #cde7ff; color: #123962; font-size: 1.3rem; }
+.language { display: flex; align-items: center; gap: .6rem; }
+.language select { background: #1d3958; color: #fff; border-color: #7890aa; min-height: 2.25rem; }
+
+.intro { padding: 2.2rem 0 .75rem; }
+h1, h2, h3, h4, p { margin: 0; }
+h1 { font-size: clamp(1.85rem, 4vw, 2.8rem); line-height: 1.13; letter-spacing: -.035em; }
+h2 { font-size: 1.55rem; line-height: 1.25; letter-spacing: -.02em; }
+h3 { font-size: 1.08rem; }
+h4 { font-size: 1.06rem; }
+.intro > p:first-of-type { margin-top: .65rem; color: var(--muted); }
+form { padding: 1.15rem 1.25rem 1.05rem; margin-top: 1.5rem; background: #fff; border: 1px solid var(--line); border-radius: .85rem; }
+fieldset { border: 0; padding: 0; margin: 0 0 .9rem; }
+legend, label { font-size: .93rem; font-weight: 650; }
+legend { margin-bottom: .2rem; padding: 0; }
+.radio { display: inline-flex; align-items: center; gap: .35rem; margin-inline-end: 1.1rem; min-height: 2.2rem; }
+.radio input { inline-size: 1.05rem; block-size: 1.05rem; accent-color: var(--blue); }
+form label:not(.radio), .ground label { display: block; margin-bottom: .3rem; }
+.region { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem; margin-bottom: .8rem; }
+.search { display: flex; gap: .6rem; }
+input[type="search"], input[type="text"], select {
+    min-width: 0; min-height: 2.65rem; color: #142844; background: #fff;
+    border: 1px solid #879cb4; border-radius: .45rem; padding: .38rem .65rem;
+}
+input::placeholder { color: #5b6c81; opacity: 1; }
+.region select, .region input, .search input, .address-city input { width: 100%; }
+.address-city { margin-bottom: .8rem; }
+.search button, .secondary, .choice {
+    min-height: 2.65rem; padding: .42rem .9rem; color: #fff; background: var(--blue);
+    border: 1px solid var(--blue); border-radius: .45rem; font-weight: 650;
+}
+.search button:hover { background: #103e77; }
+.secondary, .choice { color: var(--blue); background: #fff; }
+.secondary:hover, .choice:hover { background: #e9f3ff; }
+.hint, .location, .model, .coverage, .empty { color: var(--muted); }
+.hint, .status, .error, .coverage, .model { font-size: .9rem; }
+.hint { margin-top: .38rem; }
+.hint:empty, .status:empty { margin: 0; }
+.status, .error { margin-top: .65rem; }
+.error { color: #9b2222; }
+.results { padding: .6rem 0 1.7rem; }
+.location { margin-top: .2rem; }
+.flight-section { margin-top: 1rem; }
+.count { display: inline-block; min-width: 1.55rem; margin-inline-start: .28rem; padding: .04rem .3rem; background: #deebf9; color: #204977; border-radius: .34rem; text-align: center; font-size: .82rem; }
+.empty { border: 1px solid var(--line); border-radius: .55rem; background: #fff; padding: .65rem .8rem; margin-top: .35rem; }
+.choices, .flight-list { list-style: none; margin: .45rem 0 0; padding: 0; }
+.choices li + li, .flight-list li + li { margin-top: .42rem; }
+.choice { text-align: start; }
+.flight { background: #fff; border: 1px solid var(--line); border-radius: .65rem; padding: .7rem .8rem; }
+.flight-summary { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.25fr) auto; gap: .6rem; align-items: start; overflow-wrap: anywhere; }
+.destination span, .flight-time span { display: block; font-size: .78rem; color: var(--muted); font-weight: 650; }
+.flight-time { text-align: end; font-variant-numeric: tabular-nums; }
+.aircraft-kind { font-size: .84rem; color: #244c78; font-weight: 650; }
+details { margin-top: .4rem; }
+summary { cursor: pointer; color: var(--blue); width: fit-content; padding: .23rem .1rem; }
+details[open] summary { margin-bottom: .4rem; }
+.flight-facts { display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr); gap: .2rem .75rem; font-size: .9rem; margin: .5rem 0 .7rem; }
+dt { font-weight: 650; }
+dd { margin: 0; }
+.ground { border-top: 1px solid var(--line); padding-top: .65rem; }
+.ground select { max-width: 100%; }
+.point-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; margin-top: .65rem; }
+.more, .coverage { margin-top: .8rem; }
+.coverage p + p { margin-top: .3rem; }
+.site-footer { padding: 1.1rem 0 2.5rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .86rem; }
+.site-footer h2 { color: #142844; font-size: 1rem; margin-bottom: .35rem; }
+.site-footer p + p { margin-top: .4rem; }
+.skip { position: fixed; z-index: 5; top: .45rem; left: .7rem; padding: .65rem; background: #fff; transform: translateY(-150%); }
+.skip:focus { transform: none; }
+#blazor-error-ui { display: none; position: fixed; inset: auto 0 0; z-index: 10; background: #fff2bc; padding: .7rem 1rem; }
+.lang-en, html[lang="en"] .lang-pt { display: none; }
+html[lang="en"] .lang-en { display: inline; }
+
+@media (max-width: 35rem) {
+    .wrap { width: calc(100% - 1.5rem); }
+    .intro { padding-top: 1.55rem; }
+    form { padding: .9rem; }
+    .region { grid-template-columns: 1fr; }
+    .flight-summary { grid-template-columns: minmax(0, 1fr) auto; }
+    .destination { grid-row: 2; grid-column: 1 / -1; }
+    .flight-time { grid-row: 1; grid-column: 2; }
+}

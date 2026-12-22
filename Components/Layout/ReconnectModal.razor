@@ -1,0 +1,35 @@
+﻿<script type="module" src="@Assets["Components/Layout/ReconnectModal.razor.js"]"></script>
+
+<dialog id="components-reconnect-modal" aria-labelledby="connection-title" data-nosnippet>
+    <div class="components-reconnect-container">
+        <h2 id="connection-title"><span class="lang-pt">Conexão com o City Fly</span><span class="lang-en">City Fly connection</span></h2>
+        <div class="components-rejoining-animation" aria-hidden="true">
+            <div></div>
+            <div></div>
+        </div>
+        <p class="components-reconnect-first-attempt-visible">
+            <span class="lang-pt">Reconectando ao servidor…</span><span class="lang-en">Reconnecting to the server…</span>
+        </p>
+        <p class="components-reconnect-repeated-attempt-visible">
+            <span class="lang-pt">Nova tentativa em</span><span class="lang-en">Trying again in</span>
+            <span id="components-seconds-to-next-attempt"></span> <span class="lang-pt">segundos.</span><span class="lang-en">seconds.</span>
+        </p>
+        <p class="components-reconnect-failed-visible">
+            <span class="lang-pt">Não foi possível reconectar. Tente novamente ou recarregue a página.</span>
+            <span class="lang-en">Could not reconnect. Try again or reload the page.</span>
+        </p>
+        <button id="components-reconnect-button" class="components-reconnect-failed-visible">
+            <span class="lang-pt">Tentar novamente</span><span class="lang-en">Try again</span>
+        </button>
+        <p class="components-pause-visible">
+            <span class="lang-pt">O servidor pausou a sessão.</span><span class="lang-en">The server paused the session.</span>
+        </p>
+        <p class="components-resume-failed-visible">
+            <span class="lang-pt">Não foi possível retomar a sessão. Tente novamente ou recarregue a página.</span>
+            <span class="lang-en">Could not resume the session. Try again or reload the page.</span>
+        </p>
+        <button id="components-resume-button" class="components-pause-visible components-resume-failed-visible">
+            <span class="lang-pt">Retomar</span><span class="lang-en">Resume</span>
+        </button>
+    </div>
+</dialog>

@@ -1,0 +1,427 @@
+@page "/"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@implements IAsyncDisposable
+@inject FlightMonitor Monitor
+@inject PublicData Sources
+@inject IJSRuntime JS
+
+<header class="site-header">
+    <div class="wrap header-content">
+        <a href="./" class="brand" aria-label="@T("City Fly, início", "City Fly, home")"><span class="brand-mark" aria-hidden="true">✈</span> City Fly</a>
+        <div class="language">
+            <label for="language">@T("Idioma", "Language")</label>
+            <select id="language" value="@(english ? "en" : "pt-BR")" @onchange="ChangeLanguageAsync">
+                <option value="pt-BR" lang="pt-BR">Português</option>
+                <option value="en" lang="en">English</option>
+            </select>
+        </div>
+    </div>
+</header>
+
+<main class="wrap" id="conteudo" tabindex="-1">
+    <section class="intro" aria-labelledby="title">
+        <h1 id="title">@T("Voos sobre sua cidade", "Flights over your city")</h1>
+        <p>@T("Veja aviões e helicópteros que passaram hoje, estão sobre a cidade ou podem passar em breve.",
+            "See planes and helicopters that passed today, are overhead, or may pass soon.")</p>
+
+        <form @onsubmit="SearchAsync" @onsubmit:preventDefault>
+            <fieldset disabled="@busy">
+                <legend>@T("Buscar por", "Search by")</legend>
+                <label class="radio"><input type="radio" name="search-mode" checked="@(!addressMode)" @onchange="() => ChangeMode(false)" /> @T("Cidade", "City")</label>
+                <label class="radio"><input type="radio" name="search-mode" checked="@addressMode" @onchange="() => ChangeMode(true)" /> @T("Endereço", "Street address")</label>
+            </fieldset>
+            <div class="region">
+                <div>
+                    <label for="country">@T("País", "Country")</label>
+                    <select id="country" value="@country" @onchange="ChangeCountry">
+                        <option value="BR">@T("Brasil", "Brazil")</option>
+                        <option value="US">@T("Estados Unidos", "United States")</option>
+                        @foreach (var item in Locations.Countries.Where(item => item.Code is not ("BR" or "US")))
+                        {
+                            <option value="@item.Code" lang="en">@item.Name</option>
+                        }
+                    </select>
+                </div>
+                <div>
+                    <label for="state">@T("Estado ou região (opcional)", "State or region (optional)")</label>
+                    @if (country is "BR" or "US")
+                    {
+                        <select id="state" @bind="state">
+                            <option value="">@T("Qualquer estado", "Any state")</option>
+                            @foreach (var item in (country == "BR" ? Locations.BrazilianStates : Locations.UnitedStatesRegions))
+                            {
+                                <option value="@item.Name">@item.Name (@item.Code)</option>
+                            }
+                        </select>
+                    }
+                    else
+                    {
+                        <input id="state" type="text" maxlength="80" @bind="state" @bind:event="oninput" />
+                    }
+                </div>
+            </div>
+            @if (addressMode)
+            {
+                <div class="address-city">
+                    <label for="address-city">@T("Cidade do endereço (opcional)", "Address city (optional)")</label>
+                    <input id="address-city" type="text" maxlength="80" @bind="addressCity" @bind:event="oninput" />
+                </div>
+            }
+            <label for="location">@(addressMode ? T("Endereço", "Street address") : T("Cidade", "City"))</label>
+            <div class="search">
+                <input id="location" name="location" type="search" required minlength="2" maxlength="160"
+                       autocomplete="off" aria-describedby="search-hint" @bind="query" @bind:event="oninput"
+                       placeholder="@(addressMode ? T("Rua, número e cidade", "Street, number and city") : "São Roque")" />
+                <button type="submit" disabled="@busy">@T("Buscar", "Search")</button>
+            </div>
+            <p class="hint" id="search-hint">@(addressMode ? T("Informe a cidade acima ou junto do endereço. Você também pode incluir o CEP ou ZIP Code.",
+                "Enter the city above or in the address. You can include a ZIP or postal code.")
+                : T("Digite o nome da cidade e pressione Enter.", "Enter the city name and press Enter."))</p>
+        </form>
+        <p class="status" role="status" aria-atomic="true">@(status is { } message ? T(message.Pt, message.En) : "")</p>
+        @if (error is { } problem)
+        {
+            <p class="error" role="alert">@T(problem.Pt, problem.En)</p>
+        }
+    </section>
+
+    @if (cityChoices.Length > 0 || addressChoices.Length > 0)
+    {
+        <section class="results" aria-labelledby="choices-title">
+            <h2 id="choices-title">@T("Escolha o local", "Choose a place")</h2>
+            <ul class="choices">
+                @foreach (var match in cityChoices)
+                {
+                    <li><button class="choice" @onclick="() => SelectCity(match)">@match.Label</button></li>
+                }
+                @foreach (var match in addressChoices)
+                {
+                    <li><button class="choice" disabled="@busy" @onclick="() => SelectAddressAsync(match)">@match.Label</button></li>
+                }
+            </ul>
+        </section>
+    }
+    else if (showResults)
+    {
+        <section class="results" aria-labelledby="results-title" aria-busy="@busy.ToString().ToLowerInvariant()">
+            @if (selectedAddress is not null)
+            {
+                var last = Monitor.LastNear(city, selectedAddress.Position);
+                <h2 id="results-title">@T("Último sobrevoo perto do endereço", "Last flight near the address")</h2>
+                <p class="location">@selectedAddress.Label</p>
+                <p class="hint">@T("Busca em um raio de 500 metros, nos registros das últimas 48 horas.",
+                    "Searches collected records from the past 48 hours within 500 meters.")</p>
+                @if (last is not null)
+                {
+                    <p>@Local(last.Point.Time, T("dd/MM 'às' HH:mm:ss", "MMM d 'at' HH:mm:ss")) · @Math.Round(last.DistanceKm * 1000) m
+                        @T("do endereço", "from the address") @(last.Estimated ? T("(trajeto estimado)", "(estimated track)") : T("(posição recebida)", "(reported position)"))</p>
+                    <ul class="flight-list">
+                        <li @key="last.Flight.Id">
+                            <FlightItem Row="@(last.Flight with { EventTime = last.Point.Time, Points = [last.Point] })"
+                                        Zone="@city.TimeZone" English="english" />
+                        </li>
+                    </ul>
+                }
+                else
+                {
+                    <p class="empty">@T("Ainda não encontramos um sobrevoo nessa área no histórico coletado.",
+                        "No overflight was found in the records collected for this area.")</p>
+                }
+            }
+            else
+            {
+                <h2 id="results-title">@city.Name</h2>
+                <p class="location">@city.Label</p>
+                @if (city.Approximate)
+                {
+                    <p class="hint">@T("Área aproximada de 10 km ao redor do centro da cidade.", "Approximate area within 10 km of the city center.")</p>
+                }
+                @foreach (var section in Sections)
+                {
+                    var rows = view.Flights.Where(row => row.Status == section.Status).ToArray();
+                    <section class="flight-section" aria-labelledby="@section.Id">
+                        <h3 id="@section.Id">@T(section.Title, section.EnglishTitle) <span class="count">@rows.Length</span></h3>
+                        @if (rows.Length == 0)
+                        {
+                            <p class="empty">@T(section.Empty, section.EnglishEmpty)</p>
+                        }
+                        else
+                        {
+                            <ul class="flight-list">
+                                @foreach (var row in rows.Take(section.Status == FlightStatus.Passed ? historyLimit : 12))
+                                {
+                                    <li @key="row.Id"><FlightItem Row="row" Zone="@city.TimeZone" English="english" /></li>
+                                }
+                            </ul>
+                            @if (section.Status == FlightStatus.Passed && rows.Length > historyLimit)
+                            {
+                                <button type="button" class="secondary more" @onclick="ShowMore">@T("Mostrar mais passagens", "Show more overflights")</button>
+                            }
+                            else if (section.Status != FlightStatus.Passed && rows.Length > 12)
+                            {
+                                <p class="hint">@T("Exibindo os primeiros 12 voos desta seção.", "Showing the first 12 flights in this section.")</p>
+                            }
+                        }
+                    </section>
+                }
+            }
+            <div class="coverage">
+                @if (view.FeedUnavailable)
+                {
+                    <p>@T("A fonte de voo está temporariamente indisponível. O histórico guardado continua disponível.",
+                        "The live source is temporarily unavailable. Saved records are still available.")</p>
+                }
+                else if (view.Updated is { } updated)
+                {
+                    <p>@T("Última coleta em", "Last data collection:") @Local(updated, T("dd/MM 'às' HH:mm:ss", "MMM d 'at' HH:mm:ss")). @T("Horário local.", "Local time.")</p>
+                }
+                else
+                {
+                    <p>@T("Aguardando a primeira coleta desta região. A lista se atualiza automaticamente.",
+                        "Waiting for the first update in this area. The list refreshes automatically.")</p>
+                }
+                <p>@T("O histórico local começou em", "Local recording began")
+                    @Local(view.Started, T("dd/MM/yyyy 'às' HH:mm", "MMM d, yyyy 'at' HH:mm")).
+                    @T("A cobertura depende dos receptores, especialmente para aeronaves pequenas ou em voo baixo.",
+                        "Coverage depends on receivers, especially for small or low-flying aircraft.")</p>
+                @if (selectedAddress is null)
+                {
+                    <p>@T("As previsões usam o rumo e a velocidade da última coleta, para até 25 minutos.",
+                        "Predictions use the last reported heading and speed, for up to 25 minutes.")</p>
+                }
+            </div>
+        </section>
+    }
+</main>
+
+<footer class="wrap site-footer" id="fontes" tabindex="-1">
+    <h2>@T("Fontes dos dados", "Data sources")</h2>
+    <p>
+        @if (Sources.UsesFlyItaly)
+        {
+            <span>@T("Voos", "Flights"): <a href="https://flyitalyadsb.com/">FlyItalyADSB</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.</span>
+        }
+        else
+        {
+            <span>@T("Voos", "Flights"): <a href="https://www.adsb.lol/">ADS-B.lol</a> · <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL 1.0</a>.</span>
+        }
+        @T("Rotas e tipos", "Routes and aircraft types"): <a href="https://www.virtualradarserver.co.uk/Credits.aspx">@T("Virtual Radar Server e colaboradores", "Virtual Radar Server and contributors")</a> ·
+        <a href="https://github.com/vradarserver/standing-data">CC0 1.0</a>.
+        @T("Endereços e limites", "Addresses and boundaries"): <a href="https://www.openstreetmap.org/copyright">@T("© colaboradores do OpenStreetMap", "© OpenStreetMap contributors")</a> via Nominatim.
+    </p>
+    <p><a href="/dados/voos" download="city-fly-voos.json">@T("Baixar registros de voo em JSON", "Download flight records as JSON")</a> ·
+       <a href="https://www.adsb.lol/docs/open-data/historical">@T("Arquivo histórico público do ADS-B.lol", "Public ADS-B.lol historical archive")</a></p>
+</footer>
+
+@code {
+    private static readonly (FlightStatus Status, string Id, string Title, string EnglishTitle, string Empty, string EnglishEmpty)[] Sections =
+    [
+        (FlightStatus.Overhead, "agora", "Sobre a cidade", "Overhead", "Nenhuma aeronave sobre a cidade na coleta recente.", "No aircraft overhead in the latest update."),
+        (FlightStatus.Approaching, "previstos", "Próximas passagens estimadas", "Estimated arrivals overhead", "Nenhuma passagem estimada para os próximos minutos.", "No overflights predicted for the next few minutes."),
+        (FlightStatus.Passed, "passaram", "Já passaram hoje", "Passed today", "Nenhuma passagem registrada hoje até agora.", "No overflights recorded so far today.")
+    ];
+    private readonly CancellationTokenSource lifetime = new();
+    private City city = default!;
+    private CityView view = default!;
+    private City[] cityChoices = [];
+    private AddressMatch[] addressChoices = [];
+    private AddressMatch? selectedAddress;
+    private string query = "";
+    private (string Pt, string En)? status;
+    private (string Pt, string En)? error;
+    private bool english;
+    private string country = "BR";
+    private string state = "";
+    private string addressCity = "";
+    private bool addressMode;
+    private bool showResults = true;
+    private bool busy;
+    private int historyLimit = 12;
+
+    protected override void OnInitialized()
+    {
+        city = Monitor.DefaultCity;
+        view = Monitor.View(city);
+        _ = RefreshAsync(lifetime.Token);
+    }
+
+    private void ChangeMode(bool useAddress)
+    {
+        if (busy)
+            return;
+        addressMode = useAddress;
+        status = null;
+        error = null;
+        cityChoices = [];
+        addressChoices = [];
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+        english = await JS.InvokeAsync<string>("cityFlyLanguage.get") == "en";
+        StateHasChanged();
+    }
+
+    private async Task ChangeLanguageAsync(ChangeEventArgs args)
+    {
+        english = args.Value?.ToString() == "en";
+        await JS.InvokeVoidAsync("cityFlyLanguage.set", english ? "en" : "pt-BR");
+    }
+
+    private void ChangeCountry(ChangeEventArgs args)
+    {
+        country = args.Value?.ToString() ?? "BR";
+        state = "";
+    }
+
+    private async Task SearchAsync()
+    {
+        var term = query.Trim();
+        if (busy || term.Length < 2)
+            return;
+        var selectedCountry = country;
+        if (addressMode && !string.IsNullOrWhiteSpace(addressCity))
+            term += ", " + addressCity.Trim();
+        if (!string.IsNullOrWhiteSpace(state))
+            term += ", " + state.Trim();
+        busy = true;
+        showResults = false;
+        status = ("Buscando local…", "Searching for the place…");
+        error = null;
+        cityChoices = [];
+        addressChoices = [];
+        try
+        {
+            if (addressMode)
+            {
+                var matches = await Sources.FindAddressAsync(term, selectedCountry, lifetime.Token);
+                if (matches.Length == 1)
+                    await LoadAddressAsync(matches[0]);
+                else
+                {
+                    addressChoices = matches;
+                    status = matches.Length == 0 ? ("Nenhum endereço encontrado.", "No address found.")
+                        : ("Selecione um dos endereços encontrados.", "Choose one of the addresses found.");
+                }
+            }
+            else
+            {
+                var matches = await Sources.SearchAsync(term, selectedCountry, lifetime.Token);
+                if (matches.Length == 1)
+                    SelectCity(matches[0]);
+                else
+                {
+                    cityChoices = matches;
+                    status = matches.Length == 0 ? ("Nenhuma cidade encontrada.", "No city found.")
+                        : ("Selecione uma das cidades encontradas.", "Choose one of the cities found.");
+                }
+            }
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or TaskCanceledException)
+        {
+            status = null;
+            error = ("A consulta de locais falhou. Tente novamente em alguns instantes.",
+                "The place lookup failed. Try again in a moment.");
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private void SelectCity(City match)
+    {
+        SetLocation(match, null);
+        status = ($"Voos de {match.Name} carregados.", $"Flights for {match.Name} loaded.");
+    }
+
+    private void SetLocation(City match, AddressMatch? address)
+    {
+        Monitor.Register(match);
+        city = match;
+        selectedAddress = address;
+        view = Monitor.View(city);
+        cityChoices = [];
+        addressChoices = [];
+        showResults = true;
+        historyLimit = 12;
+    }
+
+    private async Task SelectAddressAsync(AddressMatch match)
+    {
+        busy = true;
+        status = ("Buscando registros perto do endereço…", "Searching for records near the address…");
+        error = null;
+        try
+        {
+            await LoadAddressAsync(match);
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or TaskCanceledException)
+        {
+            status = null;
+            error = ("A consulta deste endereço falhou. Tente novamente em alguns instantes.",
+                "The address lookup failed. Try again in a moment.");
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task LoadAddressAsync(AddressMatch match)
+    {
+        var cities = await Sources.SearchAsync(match.CityQuery, match.Country, lifetime.Token);
+        var municipality = cities.FirstOrDefault(candidate => candidate.Contains(match.Position))
+            ?? cities.FirstOrDefault(candidate => string.Equals(candidate.Name, match.CityName, StringComparison.OrdinalIgnoreCase));
+        if (municipality is null)
+        {
+            status = ("O endereço foi encontrado, mas não conseguimos identificar seu município.",
+                "The address was found, but its city could not be identified.");
+            return;
+        }
+        SetLocation(municipality, match);
+        status = Monitor.LastNear(city, match.Position) is null
+            ? ("Nenhum sobrevoo registrado perto do endereço.", "No overflight was recorded near the address.")
+            : ("Último sobrevoo encontrado.", "Last recorded overflight found.");
+    }
+
+    private void ShowMore()
+    {
+        historyLimit += 12;
+        status = ($"Exibindo até {historyLimit} passagens registradas hoje.", $"Showing up to {historyLimit} of today's recorded overflights.");
+    }
+
+    private string Local(DateTimeOffset time, string format) =>
+        TimeZoneInfo.ConvertTime(time, city.TimeZone).ToString(format, System.Globalization.CultureInfo.GetCultureInfo(english ? "en" : "pt-BR"));
+
+    private string T(string portuguese, string englishText) => english ? englishText : portuguese;
+
+    private async Task RefreshAsync(CancellationToken token)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(10));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(token))
+                await InvokeAsync(() =>
+                {
+                    if (!showResults)
+                        return;
+                    Monitor.Register(city);
+                    view = Monitor.View(city);
+                    StateHasChanged();
+                });
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        lifetime.Cancel();
+        lifetime.Dispose();
+        return ValueTask.CompletedTask;
+    }
+}
