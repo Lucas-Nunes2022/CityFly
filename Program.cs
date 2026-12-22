@@ -1,12 +1,32 @@
 using CityFly.Components;
 using CityFly.Services;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.HttpOverrides;
 
 var builder = WebApplication.CreateBuilder(args);
 
+var dbPath = Path.GetFullPath(builder.Configuration["Tracking:Database"] ?? "App_Data/flights.db",
+    builder.Environment.ContentRootPath);
+var keysPath = Path.Combine(Path.GetDirectoryName(dbPath)!, "keys");
+Directory.CreateDirectory(keysPath);
+
+builder.Services.AddDataProtection()
+    .PersistKeysToFileSystem(new DirectoryInfo(keysPath));
+
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+});
+
 // Add services to the container.
 builder.Services.AddRazorComponents()
-    .AddInteractiveServerComponents();
-builder.Services.AddMemoryCache();
+    .AddInteractiveServerComponents(options =>
+    {
+        options.DisconnectedCircuitRetentionPeriod = TimeSpan.FromMinutes(1);
+        options.DisconnectedCircuitMaxRetained = 50;
+    });
 builder.Services.AddHttpClient("public", client =>
 {
     client.Timeout = TimeSpan.FromSeconds(12);
@@ -23,6 +43,8 @@ builder.Services.AddScoped<LanguageState>();
 
 var app = builder.Build();
 
+app.UseForwardedHeaders();
+
 // Configure the HTTP request pipeline.
 if (!app.Environment.IsDevelopment())
 {
@@ -34,6 +56,7 @@ app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages:
 app.UseAntiforgery();
 
 app.MapStaticAssets();
+app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 app.MapGet("/dados/voos", (FlightMonitor monitor) =>
 {
     return Results.Json(new

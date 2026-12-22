@@ -28,13 +28,19 @@ public sealed class FlightMonitor : BackgroundService
         store = new(environment, config);
         using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(environment.ContentRootPath, "Data", "sao-roque.json")));
         DefaultCity = City.Parse(document.RootElement[0]);
-        foreach (var (city, started) in store.LoadCities())
+        foreach (var (city, started) in store.LoadRecentCities())
             watches[city.Id] = new(city, started, store.LoadFlights(city.Id));
         Register(DefaultCity);
     }
 
-    public City? FindCity(string? id) =>
-        !string.IsNullOrWhiteSpace(id) && watches.TryGetValue(id, out var watch) ? watch.City : null;
+    public City? FindCity(string? id)
+    {
+        if (string.IsNullOrWhiteSpace(id))
+            return null;
+        if (watches.TryGetValue(id, out var watch))
+            return watch.City;
+        return store.FindCity(id)?.City;
+    }
 
     public void Register(City city)
     {
@@ -45,17 +51,31 @@ public sealed class FlightMonitor : BackgroundService
                 Interlocked.Exchange(ref existing.RequestedAt, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
                 return;
             }
-            var started = DateTimeOffset.UtcNow;
-            store.Register(city, started);
-            watches[city.Id] = new(city, started, []);
+            var saved = store.FindCity(city.Id);
+            var started = saved?.Started ?? DateTimeOffset.UtcNow;
+            if (saved is null)
+                store.Register(city, started);
+            var watch = new Watch(city, started, store.LoadFlights(city.Id));
+            Interlocked.Exchange(ref watch.RequestedAt, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+            watches[city.Id] = watch;
             if (wake.CurrentCount == 0)
                 wake.Release();
         }
     }
 
+    private Watch GetWatch(City city)
+    {
+        if (!watches.TryGetValue(city.Id, out var watch))
+        {
+            Register(city);
+            watch = watches[city.Id];
+        }
+        return watch;
+    }
+
     public LastOverflight? LastNear(City city, Point address)
     {
-        var watch = watches[city.Id];
+        var watch = GetWatch(city);
         LastOverflight? last = null;
         lock (watch.Sync)
         {
@@ -86,7 +106,7 @@ public sealed class FlightMonitor : BackgroundService
 
     public CityView View(City city)
     {
-        var watch = watches[city.Id];
+        var watch = GetWatch(city);
         lock (watch.Sync)
         {
             var now = DateTimeOffset.UtcNow;
@@ -133,6 +153,7 @@ public sealed class FlightMonitor : BackgroundService
             if (DateTimeOffset.UtcNow >= nextCleanup)
             {
                 store.Prune();
+                EvictIdleWatches();
                 nextCleanup = DateTimeOffset.UtcNow.AddHours(3);
             }
 
@@ -159,6 +180,33 @@ public sealed class FlightMonitor : BackgroundService
             }
 
             await wake.WaitAsync(requestInterval, token);
+        }
+    }
+
+    private void EvictIdleWatches()
+    {
+        var staleThreshold = DateTimeOffset.UtcNow.AddHours(-6).ToUnixTimeSeconds();
+        var cutoff = DateTimeOffset.UtcNow.AddDays(-2);
+        lock (registration)
+        {
+            foreach (var (id, watch) in watches)
+            {
+                if (id == DefaultCity.Id || Interlocked.Read(ref watch.RequestedAt) >= staleThreshold)
+                    continue;
+                bool hasRecent;
+                lock (watch.Sync)
+                {
+                    foreach (var row in watch.History.Values.Where(r => r.Points[^1].Time < cutoff).ToArray())
+                    {
+                        watch.History.Remove(row.Id);
+                        if (watch.Latest.TryGetValue(row.Aircraft.Hex, out var latest) && latest.Id == row.Id)
+                            watch.Latest.Remove(row.Aircraft.Hex);
+                    }
+                    hasRecent = watch.History.Count > 0;
+                }
+                if (!hasRecent)
+                    watches.TryRemove(id, out _);
+            }
         }
     }
 

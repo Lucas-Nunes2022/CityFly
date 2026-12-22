@@ -6,8 +6,9 @@ using Microsoft.Extensions.Caching.Memory;
 
 namespace CityFly.Services;
 
-public sealed class PublicData(IHttpClientFactory clients, IMemoryCache cache, IConfiguration config, IWebHostEnvironment environment)
+public sealed class PublicData(IHttpClientFactory clients, IConfiguration config, IWebHostEnvironment environment) : IDisposable
 {
+    private readonly MemoryCache cache = new(new MemoryCacheOptions { SizeLimit = 1024 });
     private readonly RequestSpacing geocoding = new(TimeSpan.FromSeconds(1.1));
     private readonly RequestSpacing live = new(TimeSpan.FromSeconds(1.1));
     private readonly RequestSpacing metadata = new(TimeSpan.FromMilliseconds(500));
@@ -34,7 +35,7 @@ public sealed class PublicData(IHttpClientFactory clients, IMemoryCache cache, I
             .Where(item => item.String("addresstype") is "city" or "town" or "village" or "municipality")
             .OrderByDescending(item => item.GetProperty("geojson").String("type") is "Polygon" or "MultiPolygon")
             .Select(City.Parse).DistinctBy(city => city.Label).ToArray();
-        cache.Set(key, found, TimeSpan.FromDays(1));
+        cache.Set(key, found, new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = TimeSpan.FromDays(1), Size = 1 });
         return found;
     }
 
@@ -57,7 +58,7 @@ public sealed class PublicData(IHttpClientFactory clients, IMemoryCache cache, I
                 address.String("road") ?? address.String("pedestrian") ?? address.String("residential"),
                 address.String("town") ?? address.String("city") ?? address.String("municipality") ?? address.String("village"));
         }
-        cache.Set(key, result, TimeSpan.FromDays(1));
+        cache.Set(key, result, new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = TimeSpan.FromDays(1), Size = 1 });
         return result;
     }
 
@@ -83,7 +84,7 @@ public sealed class PublicData(IHttpClientFactory clients, IMemoryCache cache, I
                 state is null ? locality : $"{locality}, {state}", locality, country));
         }
         var result = matches.DistinctBy(match => match.Label).ToArray();
-        cache.Set(key, result, TimeSpan.FromHours(1));
+        cache.Set(key, result, new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(1), Size = 1 });
         return result;
     }
 
@@ -154,7 +155,11 @@ public sealed class PublicData(IHttpClientFactory clients, IMemoryCache cache, I
         {
             route = new(ParseAirport(airports[0]), airport);
         }
-        cache.Set("route:" + callsign, route, TimeSpan.FromMinutes(route is null ? 45 : 180));
+        cache.Set("route:" + callsign, route, new MemoryCacheEntryOptions
+        {
+            AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(route is null ? 45 : 180),
+            Size = 1
+        });
         return route;
     }
 
@@ -224,4 +229,5 @@ public sealed class PublicData(IHttpClientFactory clients, IMemoryCache cache, I
         }
     }
     private sealed record ModelInfo(string Label, bool Helicopter);
+    public void Dispose() => cache.Dispose();
 }

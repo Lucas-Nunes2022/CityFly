@@ -14,6 +14,23 @@ Na busca por **Cidade** ou **Endereço**, escolha **Ontem**, **Semana passada**,
 
 ## Hospedar
 
+### Com Docker (recomendado para VPS / Oracle Cloud)
+
+A imagem funciona tanto em arquiteturas **x64 (AMD)** quanto **ARM64 (Ampere)**, com `ServerGarbageCollection` desativado, limite de heap configurado para instâncias pequenas (384 MB por padrão, ajustável via `DOTNET_GCHeapHardLimit`), chaves de DataProtection salvas junto ao volume de dados e suporte a proxy reverso (`ForwardedHeaders`).
+
+```bash
+docker build -t cityfly .
+docker run -d --name cityfly --restart unless-stopped \
+  -p 127.0.0.1:8080:8080 \
+  -v cityfly_data:/app/App_Data \
+  -e Sources__Contact=seu-email@exemplo.com \
+  cityfly
+```
+
+Coloque um proxy HTTPS (como Caddy ou Nginx) apontando para `127.0.0.1:8080` com **WebSockets** habilitados para o Blazor Server. O endpoint `/health` retorna `200 OK` para monitoramento.
+
+### Sem Docker
+
 ```powershell
 dotnet publish CityFly.csproj -c Release -o .\publish
 ```

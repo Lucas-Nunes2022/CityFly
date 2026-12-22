@@ -27,16 +27,33 @@ internal sealed class FlightStore
         command.ExecuteNonQuery();
     }
 
-    public (City City, DateTimeOffset Started)[] LoadCities()
+    public (City City, DateTimeOffset Started)[] LoadRecentCities()
     {
         using var connection = Open();
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT City, Started FROM Cities";
+        command.CommandText = """
+            SELECT c.City, c.Started
+            FROM Cities c
+            WHERE EXISTS (SELECT 1 FROM Passages p WHERE p.CityId = c.Id AND p.LastSeen >= $since)
+            """;
+        command.Parameters.AddWithValue("$since", DateTimeOffset.UtcNow.AddDays(-2).ToUnixTimeSeconds());
         using var reader = command.ExecuteReader();
         var rows = new List<(City, DateTimeOffset)>();
         while (reader.Read())
             rows.Add((JsonSerializer.Deserialize<City>(reader.GetString(0))!, DateTimeOffset.FromUnixTimeSeconds(reader.GetInt64(1))));
         return rows.ToArray();
+    }
+
+    public (City City, DateTimeOffset Started)? FindCity(string id)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT City, Started FROM Cities WHERE Id = $id";
+        command.Parameters.AddWithValue("$id", id);
+        using var reader = command.ExecuteReader();
+        if (!reader.Read())
+            return null;
+        return (JsonSerializer.Deserialize<City>(reader.GetString(0))!, DateTimeOffset.FromUnixTimeSeconds(reader.GetInt64(1)));
     }
 
     public List<FlightRow> LoadFlights(string cityId)
