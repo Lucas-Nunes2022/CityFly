@@ -155,7 +155,7 @@
                                 <p class="archive-time">@DisplayDate(DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(hit.Point.Time, history.Zone).DateTime))
                                     · @TimeZoneInfo.ConvertTime(hit.Point.Time, history.Zone).ToString("HH:mm:ss")
                                     · @Math.Round(hit.DistanceKm * 1000) m @T("do endereço", "from the address")</p>
-                                <FlightItem Row="@hit.Flight" Zone="@history.Zone" English="english" />
+                                <FlightItem Row="@hit.Flight" Zone="@history.Zone" English="english" HeadingLevel="3" />
                             </li>
                         }
                     </ul>
@@ -179,7 +179,7 @@
                     <ul class="flight-list">
                         <li @key="last.Flight.Id">
                             <FlightItem Row="@(last.Flight with { EventTime = last.Point.Time, Points = [last.Point] })"
-                                        Zone="@city.TimeZone" English="english" />
+                                        Zone="@city.TimeZone" English="english" HeadingLevel="3" />
                         </li>
                     </ul>
                 }

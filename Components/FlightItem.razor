@@ -4,7 +4,14 @@
 <article class="flight">
     <div class="flight-summary">
         <div>
-            <h4>@Row.Aircraft.Name</h4>
+            @if (HeadingLevel == 3)
+            {
+                <h3>@Row.Aircraft.Name</h3>
+            }
+            else
+            {
+                <h4>@Row.Aircraft.Name</h4>
+            }
             <p class="model">@(Row.Aircraft.Model ?? Row.Aircraft.Type ?? T("Modelo não informado", "Model unavailable"))</p>
             @if (Row.Aircraft.IsRotorcraft)
             {
@@ -76,6 +83,7 @@
     [Parameter, EditorRequired] public FlightRow Row { get; set; } = default!;
     [Parameter, EditorRequired] public TimeZoneInfo Zone { get; set; } = default!;
     [Parameter] public bool English { get; set; }
+    [Parameter] public int HeadingLevel { get; set; } = 4;
 
     private readonly CancellationTokenSource lifetime = new();
     private readonly string pointId = "point-" + Guid.NewGuid().ToString("N");
