@@ -3,6 +3,7 @@
 @implements IAsyncDisposable
 @inject FlightMonitor Monitor
 @inject PublicData Sources
+@inject HistoricalFlights Archive
 @inject IJSRuntime JS
 
 <header class="site-header">
@@ -66,6 +67,30 @@
                     <label for="address-city">@T("Cidade do endereço (opcional)", "Address city (optional)")</label>
                     <input id="address-city" type="text" maxlength="80" @bind="addressCity" @bind:event="oninput" />
                 </div>
+                <div class="address-city">
+                    <label for="period">@T("Período", "Time period")</label>
+                    <select id="period" @bind="period" disabled="@busy">
+                        <option value="@AddressPeriod.Recent">@T("Últimas 48 horas", "Past 48 hours")</option>
+                        <option value="@AddressPeriod.PreviousWeek">@T("Semana passada", "Last week")</option>
+                        <option value="@AddressPeriod.PreviousMonth">@T("Mês passado", "Last month")</option>
+                        <option value="@AddressPeriod.Custom">@T("Escolher datas", "Choose dates")</option>
+                    </select>
+                </div>
+                @if (period == AddressPeriod.Custom)
+                {
+                    <div class="region">
+                        <div>
+                            <label for="date-from">@T("Data inicial", "Start date")</label>
+                            <input id="date-from" type="date" required @bind="startDate" aria-describedby="date-hint" />
+                        </div>
+                        <div>
+                            <label for="date-to">@T("Data final", "End date")</label>
+                            <input id="date-to" type="date" required @bind="endDate" aria-describedby="date-hint" />
+                        </div>
+                    </div>
+                    <p class="hint date-hint" id="date-hint">@T("Escolha até 31 dias, com data final até ontem no horário local.",
+                        "Choose up to 31 days, ending no later than yesterday in local time.")</p>
+                }
             }
             <label for="location">@(addressMode ? T("Endereço", "Street address") : T("Cidade", "City"))</label>
             <div class="search">
@@ -104,7 +129,43 @@
     else if (showResults)
     {
         <section class="results" aria-labelledby="results-title" aria-busy="@busy.ToString().ToLowerInvariant()">
-            @if (selectedAddress is not null)
+            @if (selectedAddress is not null && archived is { } history)
+            {
+                <h2 id="results-title">@T("Sobrevoos no período", "Overflights in the selected period")</h2>
+                <p class="location">@selectedAddress.Label</p>
+                <p>@DisplayDate(history.From) – @DisplayDate(history.To) · @T("horário do endereço", "local time at the address")</p>
+                <p class="hint">@T("Posições a até 500 metros do endereço no arquivo público do ADS-B.lol.",
+                    "Positions within 500 meters of the address in the public ADS-B.lol archive.")</p>
+                @if (history.Flights.Count == 0)
+                {
+                    <p class="empty">@T("O arquivo não retornou sobrevoos neste local e período.",
+                        "The archive returned no overflights for this address and period.")</p>
+                }
+                else
+                {
+                    @if (history.Flights.Count > HistoricalFlights.ResultLimit)
+                    {
+                        <p class="hint">@T("Mostrando os 120 resultados mais recentes. Para ver outros, escolha um intervalo menor.",
+                            "Showing the 120 most recent results. Choose a shorter date range for earlier results.")</p>
+                    }
+                    <ul class="flight-list">
+                        @foreach (var hit in history.Flights.Take(Math.Min(historyLimit, HistoricalFlights.ResultLimit)))
+                        {
+                            <li @key="hit.Flight.Id">
+                                <p class="archive-time">@DisplayDate(DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(hit.Point.Time, history.Zone).DateTime))
+                                    · @TimeZoneInfo.ConvertTime(hit.Point.Time, history.Zone).ToString("HH:mm:ss")
+                                    · @Math.Round(hit.DistanceKm * 1000) m @T("do endereço", "from the address")</p>
+                                <FlightItem Row="@hit.Flight" Zone="@history.Zone" English="english" />
+                            </li>
+                        }
+                    </ul>
+                    @if (historyLimit < Math.Min(history.Flights.Count, HistoricalFlights.ResultLimit))
+                    {
+                        <button type="button" class="secondary more" @onclick="ShowMore">@T("Mostrar mais passagens", "Show more overflights")</button>
+                    }
+                }
+            }
+            else if (selectedAddress is not null)
             {
                 var last = Monitor.LastNear(city, selectedAddress.Position);
                 <h2 id="results-title">@T("Último sobrevoo perto do endereço", "Last flight near the address")</h2>
@@ -165,6 +226,8 @@
                     </section>
                 }
             }
+            @if (archived is null)
+            {
             <div class="coverage">
                 @if (view.FeedUnavailable)
                 {
@@ -190,6 +253,7 @@
                         "Predictions use the last reported heading and speed, for up to 25 minutes.")</p>
                 }
             </div>
+            }
         </section>
     }
 </main>
@@ -210,7 +274,8 @@
         @T("Endereços e limites", "Addresses and boundaries"): <a href="https://www.openstreetmap.org/copyright">@T("© colaboradores do OpenStreetMap", "© OpenStreetMap contributors")</a> via Nominatim.
     </p>
     <p><a href="/dados/voos" download="city-fly-voos.json">@T("Baixar registros de voo em JSON", "Download flight records as JSON")</a> ·
-       <a href="https://www.adsb.lol/docs/open-data/historical">@T("Arquivo histórico público do ADS-B.lol", "Public ADS-B.lol historical archive")</a></p>
+       <a href="https://www.adsb.lol/docs/open-data/historical">@T("Arquivo histórico público do ADS-B.lol", "Public ADS-B.lol historical archive")</a>
+       @T("via", "via") <a href="https://adsb.exposed/">adsb.exposed</a> · <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL 1.0</a>.</p>
 </footer>
 
 @code {
@@ -226,6 +291,10 @@
     private City[] cityChoices = [];
     private AddressMatch[] addressChoices = [];
     private AddressMatch? selectedAddress;
+    private ArchiveView? archived;
+    private AddressPeriod period;
+    private DateOnly? startDate;
+    private DateOnly? endDate;
     private string query = "";
     private (string Pt, string En)? status;
     private (string Pt, string En)? error;
@@ -343,6 +412,7 @@
         Monitor.Register(match);
         city = match;
         selectedAddress = address;
+        archived = null;
         view = Monitor.View(city);
         cityChoices = [];
         addressChoices = [];
@@ -374,6 +444,12 @@
 
     private async Task LoadAddressAsync(AddressMatch match)
     {
+        if (period != AddressPeriod.Recent)
+        {
+            await LoadArchiveAsync(match);
+            return;
+        }
+
         var cities = await Sources.SearchAsync(match.CityQuery, match.Country, lifetime.Token);
         var municipality = cities.FirstOrDefault(candidate => candidate.Contains(match.Position))
             ?? cities.FirstOrDefault(candidate => string.Equals(candidate.Name, match.CityName, StringComparison.OrdinalIgnoreCase));
@@ -389,16 +465,75 @@
             : ("Último sobrevoo encontrado.", "Last recorded overflight found.");
     }
 
+    private async Task LoadArchiveAsync(AddressMatch match)
+    {
+        var zoneId = GeoTimeZone.TimeZoneLookup.GetTimeZone(match.Position.Lat, match.Position.Lon).Result;
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(zoneId);
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, zone).DateTime);
+        var monday = today.AddDays(-((int)today.DayOfWeek + 6) % 7);
+        var monthStart = today.AddDays(1 - today.Day);
+        (DateOnly? From, DateOnly? To) dates = period switch
+        {
+            AddressPeriod.PreviousWeek => (monday.AddDays(-7), monday.AddDays(-1)),
+            AddressPeriod.PreviousMonth => (monthStart.AddMonths(-1), monthStart.AddDays(-1)),
+            _ => (startDate, endDate)
+        };
+        if (dates.From is not { } from || dates.To is not { } to || from > to || to >= today
+            || to.DayNumber - from.DayNumber > 30)
+        {
+            status = null;
+            error = ("Escolha um intervalo válido de até 31 dias, terminando até ontem no horário do endereço.",
+                "Choose a valid range of up to 31 days, ending no later than yesterday at the address.");
+            return;
+        }
+
+        status = ("Consultando o arquivo histórico…", "Searching the historical archive…");
+        addressChoices = [];
+        try
+        {
+            var flights = await Archive.FindNearAsync(match.Position, StartOfDay(from, zone),
+                StartOfDay(to.AddDays(1), zone), lifetime.Token);
+            archived = new(from, to, zone, flights);
+            selectedAddress = match;
+            showResults = true;
+            historyLimit = 12;
+            var count = Math.Min(flights.Count, HistoricalFlights.ResultLimit);
+            status = count == 0 ? ("Nenhum sobrevoo retornado pelo arquivo.", "No overflights returned by the archive.")
+                : ($"{count} passagens disponíveis.", $"{count} overflights available.");
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or TaskCanceledException && !lifetime.IsCancellationRequested)
+        {
+            status = null;
+            error = ("O arquivo histórico não respondeu. Tente novamente em instantes ou escolha um intervalo menor.",
+                "The historical archive did not respond. Try again in a moment or choose a shorter range.");
+        }
+    }
+
+    private static DateTimeOffset StartOfDay(DateOnly date, TimeZoneInfo zone)
+    {
+        var local = date.ToDateTime(TimeOnly.MinValue);
+        while (zone.IsInvalidTime(local))
+            local = local.AddMinutes(1);
+        var offset = zone.IsAmbiguousTime(local) ? zone.GetAmbiguousTimeOffsets(local).Max() : zone.GetUtcOffset(local);
+        return new DateTimeOffset(local, offset);
+    }
+
     private void ShowMore()
     {
         historyLimit += 12;
-        status = ($"Exibindo até {historyLimit} passagens registradas hoje.", $"Showing up to {historyLimit} of today's recorded overflights.");
+        status = archived is { } archive
+            ? ($"Exibindo {Math.Min(historyLimit, archive.Flights.Count)} passagens do período.",
+                $"Showing {Math.Min(historyLimit, archive.Flights.Count)} overflights from the selected period.")
+            : ($"Exibindo até {historyLimit} passagens registradas hoje.", $"Showing up to {historyLimit} of today's recorded overflights.");
     }
 
     private string Local(DateTimeOffset time, string format) =>
         TimeZoneInfo.ConvertTime(time, city.TimeZone).ToString(format, System.Globalization.CultureInfo.GetCultureInfo(english ? "en" : "pt-BR"));
 
     private string T(string portuguese, string englishText) => english ? englishText : portuguese;
+
+    private string DisplayDate(DateOnly date) => date.ToString(T("dd/MM/yyyy", "MMM d, yyyy"),
+        System.Globalization.CultureInfo.GetCultureInfo(english ? "en" : "pt-BR"));
 
     private async Task RefreshAsync(CancellationToken token)
     {
@@ -408,7 +543,7 @@
             while (await timer.WaitForNextTickAsync(token))
                 await InvokeAsync(() =>
                 {
-                    if (!showResults)
+                    if (!showResults || archived is not null)
                         return;
                     Monitor.Register(city);
                     view = Monitor.View(city);
@@ -424,4 +559,7 @@
         lifetime.Dispose();
         return ValueTask.CompletedTask;
     }
+
+    private enum AddressPeriod { Recent, PreviousWeek, PreviousMonth, Custom }
+    private sealed record ArchiveView(DateOnly From, DateOnly To, TimeZoneInfo Zone, IReadOnlyList<LastOverflight> Flights);
 }

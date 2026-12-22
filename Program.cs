@@ -16,6 +16,7 @@ builder.Services.AddHttpClient("public", client =>
 }).RemoveAllLoggers()
   .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddSingleton<PublicData>();
+builder.Services.AddSingleton<HistoricalFlights>();
 builder.Services.AddSingleton<FlightMonitor>();
 builder.Services.AddHostedService(services => services.GetRequiredService<FlightMonitor>());
 

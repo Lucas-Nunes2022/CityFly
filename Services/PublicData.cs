@@ -121,12 +121,18 @@ public sealed class PublicData(IHttpClientFactory clients, IMemoryCache cache, I
 
             var point = new TrackPoint(new Point(lat, lon), feedTime.AddSeconds(-plane.Number("seen_pos")!.Value),
                 (int?)altitude);
-            var model = plane.String("desc") ?? modelInfo?.Label;
-            result.Add(new(hex, plane.String("flight"), plane.String("r"), type,
-                model, point, speed, plane.Number("track"), modelInfo?.Helicopter == true, category,
-                UsesFlyItaly ? "FlyItalyADSB" : "ADS-B.lol"));
+            result.Add(DescribeAircraft(hex, plane.String("flight"), plane.String("r"), type,
+                plane.String("desc"), point, speed, plane.Number("track"), category, UsesFlyItaly ? "FlyItalyADSB" : "ADS-B.lol"));
         }
         return result.ToArray();
+    }
+
+    internal Aircraft DescribeAircraft(string hex, string? callsign, string? registration, string? type,
+        string? description, TrackPoint point, double? speed, double? heading, string? category, string source)
+    {
+        var model = type is null ? null : models.GetValueOrDefault(type);
+        return new(hex, callsign, registration, type, description ?? model?.Label, point,
+            speed, heading, model?.Helicopter == true, category, source);
     }
 
     public bool TryRoute(string? callsign, out FlightRoute? route)
