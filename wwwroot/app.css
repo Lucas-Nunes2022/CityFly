@@ -96,7 +96,7 @@ input::placeholder { color: #5b6c81; opacity: 1; }
     background: #fff; border: 1px solid var(--line); border-radius: .65rem;
 }
 .period-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .8rem; }
-.period-row label { font-size: .92rem; font-weight: 650; }
+form.period-bar .period-row label { display: inline; margin: 0; font-size: .92rem; font-weight: 650; }
 .period-row select { flex: 1 1 13rem; max-width: 18rem; min-height: 2.35rem; }
 .period-custom { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .65rem; margin-top: .7rem; }
 .period-custom > div { flex: 1 1 10rem; }

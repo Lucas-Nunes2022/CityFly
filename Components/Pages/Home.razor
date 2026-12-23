@@ -157,36 +157,40 @@
                 </div>
             </div>
 
-            <div class="period-bar">
+            <form class="period-bar" @onsubmit="ApplyActivePeriodSubmitAsync" @onsubmit:preventDefault>
                 <div class="period-row">
                     <label for="active-period">@(selectedAddress is not null
                         ? T("Período neste endereço", "Time period for this address")
                         : T($"Período em {city.Name}", $"Time period for {city.Name}"))</label>
-                    <select id="active-period" value="@activePeriod" @onchange="ChangeActivePeriodAsync" disabled="@busy">
+                    <select id="active-period" @bind="activePeriod">
                         <option value="@SearchPeriod.Recent">@(selectedAddress is not null ? T("Últimas 48 horas", "Past 48 hours") : T("Hoje e ao vivo", "Today & live"))</option>
                         <option value="@SearchPeriod.Yesterday">@T("Ontem", "Yesterday")</option>
                         <option value="@SearchPeriod.PreviousWeek">@T("Semana passada", "Last week")</option>
                         <option value="@SearchPeriod.PreviousMonth">@T("Mês passado", "Last month")</option>
                         <option value="@SearchPeriod.Custom">@T("Escolher datas", "Choose dates")</option>
                     </select>
+                    @if (activePeriod != SearchPeriod.Custom)
+                    {
+                        <button type="submit" class="apply-period" disabled="@busy">@T("Consultar período", "Apply period")</button>
+                    }
                 </div>
                 @if (activePeriod == SearchPeriod.Custom)
                 {
                     <div class="period-custom">
                         <div>
                             <label for="active-date-from">@T("Data inicial", "Start date")</label>
-                            <input id="active-date-from" type="date" @bind="startDate" disabled="@busy" />
+                            <input id="active-date-from" type="date" required @bind="startDate" />
                         </div>
                         <div>
                             <label for="active-date-to">@T("Data final", "End date")</label>
-                            <input id="active-date-to" type="date" @bind="endDate" disabled="@busy" />
+                            <input id="active-date-to" type="date" required @bind="endDate" />
                         </div>
-                        <button type="button" class="apply-period" disabled="@busy" @onclick="ApplyCustomPeriodAsync">@T("Consultar período", "Apply period")</button>
+                        <button type="submit" class="apply-period" disabled="@busy">@T("Consultar período", "Apply period")</button>
                     </div>
                     <p class="hint">@T("Escolha até 31 dias, com data final até ontem no horário local.",
                         "Choose up to 31 days, ending no later than yesterday in local time.")</p>
                 }
-            </div>
+            </form>
 
             @if (archived is { } history)
             {
@@ -584,28 +588,12 @@
         await SelectCityAsync(match);
     }
 
-    private async Task ChangeActivePeriodAsync(ChangeEventArgs args)
-    {
-        if (busy || !Enum.TryParse<SearchPeriod>(args.Value?.ToString(), out var nextPeriod))
-            return;
-
-        activePeriod = nextPeriod;
-        error = null;
-
-        if (nextPeriod == SearchPeriod.Custom)
-        {
-            status = ("Escolha as datas e clique em Consultar período.", "Choose dates and click Apply period.");
-            return;
-        }
-
-        await ApplyActivePeriodAsync(nextPeriod);
-    }
-
-    private async Task ApplyCustomPeriodAsync()
+    private async Task ApplyActivePeriodSubmitAsync()
     {
         if (busy)
             return;
-        await ApplyActivePeriodAsync(SearchPeriod.Custom);
+        error = null;
+        await ApplyActivePeriodAsync(activePeriod);
     }
 
     private async Task ApplyActivePeriodAsync(SearchPeriod targetPeriod)
