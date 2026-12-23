@@ -6,8 +6,12 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
     <ServerGarbageCollection>false</ServerGarbageCollection>
-    <DefaultItemExcludes>$(DefaultItemExcludes);publish/**;App_Data/**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);publish/**;App_Data/**;CityFly.Tests/**</DefaultItemExcludes>
   </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="CityFly.Tests" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="GeoTimeZone" Version="7.0.0" />

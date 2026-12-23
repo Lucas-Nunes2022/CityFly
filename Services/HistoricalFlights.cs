@@ -199,7 +199,7 @@ public sealed class HistoricalFlights(IHttpClientFactory clients, PublicData pub
                 """;
 
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-            timeout.CancelAfter(TimeSpan.FromSeconds(4));
+            timeout.CancelAfter(TimeSpan.FromSeconds(6));
             var endpoint = config["Sources:HistoricalAdsb"] ?? "https://kvzqttvc2n.eu-west-1.aws.clickhouse-staging.com/";
             var url = QueryHelpers.AddQueryString(endpoint, new Dictionary<string, string?> { ["user"] = "website" });
             using var client = clients.CreateClient("public");
@@ -220,21 +220,21 @@ public sealed class HistoricalFlights(IHttpClientFactory clients, PublicData pub
 
             foreach (var target in targets)
             {
-                var match = buckets
+                var nearby = buckets
                     .Where(b => b.Hex == target.Hex && Math.Abs((b.Time - target.Time).TotalMinutes) <= 25)
                     .OrderBy(b => Math.Abs((b.Time - target.Time).TotalSeconds))
-                    .FirstOrDefault();
-                if (match.Hex is null)
+                    .ToArray();
+                if (nearby.Length == 0)
                     continue;
 
                 var existing = results[target.Index];
                 var old = existing.Flight.Aircraft;
                 var updated = publicData.DescribeAircraft(
                     old.Hex,
-                    old.Callsign ?? match.Callsign,
-                    old.Registration ?? match.Registration,
-                    old.Type ?? match.Type,
-                    old.Model ?? match.Model,
+                    old.Callsign ?? nearby.Select(b => b.Callsign).FirstOrDefault(v => v is not null),
+                    old.Registration ?? nearby.Select(b => b.Registration).FirstOrDefault(v => v is not null),
+                    old.Type ?? nearby.Select(b => b.Type).FirstOrDefault(v => v is not null),
+                    old.Model ?? nearby.Select(b => b.Model).FirstOrDefault(v => v is not null),
                     old.Track,
                     old.Speed,
                     old.Heading,
@@ -310,7 +310,7 @@ public sealed class HistoricalFlights(IHttpClientFactory clients, PublicData pub
             DateTimeOffset.FromUnixTimeMilliseconds(hit[3].GetInt64()),
             hit[2].GetInt32());
 
-    private static string SpatialFilter(City city)
+    internal static string SpatialFilter(City city)
     {
         if (city.Approximate)
             return SpatialFilter(city.Center, 10.0 / 111.32 + 0.005);
@@ -332,7 +332,7 @@ public sealed class HistoricalFlights(IHttpClientFactory clients, PublicData pub
         return SpatialFilter(south, north, [(west, east)]);
     }
 
-    private static string SpatialFilter(Point center, double latitudePadding)
+    internal static string SpatialFilter(Point center, double latitudePadding)
     {
         var south = Math.Max(-90, center.Lat - latitudePadding);
         var north = Math.Min(90, center.Lat + latitudePadding);

@@ -169,7 +169,7 @@ public sealed class PublicData(IHttpClientFactory clients, IConfiguration config
         return route;
     }
 
-    private static IEnumerable<string> RouteCandidates(string callsign)
+    internal static IEnumerable<string> RouteCandidates(string callsign)
     {
         yield return callsign;
         var match = Regex.Match(callsign, "^([A-Z]{3})(0+)([1-9][0-9A-Z]*)$");

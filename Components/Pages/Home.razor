@@ -57,35 +57,35 @@
                     <label for="address-city">@T("Cidade do endereço (opcional)", "Address city (optional)")</label>
                     <input id="address-city" type="text" maxlength="80" @bind="addressCity" @bind:event="oninput" disabled="@busy" />
                 </div>
-            }
-            <div class="address-city">
-                <label for="period">@T("Período", "Time period")</label>
-                <select id="period" @bind="period" disabled="@busy">
-                    <option value="@SearchPeriod.Recent">@(addressMode ? T("Últimas 48 horas", "Past 48 hours") : T("Hoje e ao vivo", "Today & live"))</option>
-                    <option value="@SearchPeriod.Yesterday">@T("Ontem", "Yesterday")</option>
-                    <option value="@SearchPeriod.PreviousWeek">@T("Semana passada", "Last week")</option>
-                    <option value="@SearchPeriod.PreviousMonth">@T("Mês passado", "Last month")</option>
-                    <option value="@SearchPeriod.Custom">@T("Escolher datas", "Choose dates")</option>
-                </select>
-            </div>
-            @if (period == SearchPeriod.Custom)
-            {
-                <div class="region">
-                    <div>
-                        <label for="date-from">@T("Data inicial", "Start date")</label>
-                        <input id="date-from" type="date" required @bind="startDate" aria-describedby="date-hint" disabled="@busy" />
-                    </div>
-                    <div>
-                        <label for="date-to">@T("Data final", "End date")</label>
-                        <input id="date-to" type="date" required @bind="endDate" aria-describedby="date-hint" disabled="@busy" />
-                    </div>
+                <div class="address-city">
+                    <label for="period">@T("Período inicial", "Initial time period")</label>
+                    <select id="period" @bind="searchPeriod" disabled="@busy">
+                        <option value="@SearchPeriod.Recent">@T("Últimas 48 horas", "Past 48 hours")</option>
+                        <option value="@SearchPeriod.Yesterday">@T("Ontem", "Yesterday")</option>
+                        <option value="@SearchPeriod.PreviousWeek">@T("Semana passada", "Last week")</option>
+                        <option value="@SearchPeriod.PreviousMonth">@T("Mês passado", "Last month")</option>
+                        <option value="@SearchPeriod.Custom">@T("Escolher datas", "Choose dates")</option>
+                    </select>
                 </div>
-                <p class="hint date-hint" id="date-hint">@T("Escolha até 31 dias, com data final até ontem no horário local.",
-                    "Choose up to 31 days, ending no later than yesterday in local time.")</p>
+                @if (searchPeriod == SearchPeriod.Custom)
+                {
+                    <div class="region">
+                        <div>
+                            <label for="date-from">@T("Data inicial", "Start date")</label>
+                            <input id="date-from" type="date" required @bind="startDate" aria-describedby="date-hint" disabled="@busy" />
+                        </div>
+                        <div>
+                            <label for="date-to">@T("Data final", "End date")</label>
+                            <input id="date-to" type="date" required @bind="endDate" aria-describedby="date-hint" disabled="@busy" />
+                        </div>
+                    </div>
+                    <p class="hint date-hint" id="date-hint">@T("Escolha até 31 dias, com data final até ontem no horário local.",
+                        "Choose up to 31 days, ending no later than yesterday in local time.")</p>
+                }
             }
             <label for="location">@(addressMode ? T("Endereço", "Street address") : T("Cidade", "City"))</label>
             <div class="search">
-                <input id="location" name="location" type="search" required="@addressMode" maxlength="160"
+                <input id="location" name="location" type="search" required minlength="2" maxlength="160"
                        autocomplete="off" aria-describedby="search-hint" @bind="query" @bind:event="oninput" disabled="@busy"
                        placeholder="@(addressMode ? T("Rua, número e cidade", "Street, number and city") : T("Pesquisar cidade", "Search city"))" />
                 <button type="submit" disabled="@busy">@T("Buscar", "Search")</button>
@@ -96,14 +96,10 @@
                     @T("Informe a cidade acima ou junto do endereço. Você também pode incluir o CEP ou ZIP Code.",
                         "Enter the city above or in the address. You can include a ZIP or postal code.")
                 }
-                else if (period != SearchPeriod.Recent || archived is { IsCity: true })
-                {
-                    @T($"Digite outra cidade ou deixe em branco para consultar o período escolhido em {city.Name}.",
-                        $"Enter another city or leave blank to check the selected period for {city.Name}.")
-                }
                 else
                 {
-                    @T("Digite o nome da cidade e pressione Enter.", "Enter the city name and press Enter.")
+                    @T("Digite o nome da cidade e pressione Enter. Depois, você pode trocar o período diretamente na cidade.",
+                        "Enter the city name and press Enter. You can switch the time period directly inside the city view.")
                 }
             </p>
         </form>
@@ -152,20 +148,48 @@
     else if (showResults)
     {
         <section class="results" aria-labelledby="results-title" aria-busy="@busy.ToString().ToLowerInvariant()">
+            <div class="results-header">
+                <div>
+                    <h2 id="results-title">@(selectedAddress is not null
+                        ? (archived is not null ? T("Sobrevoos no período", "Overflights in the selected period") : T("Último sobrevoo perto do endereço", "Last flight near the address"))
+                        : (archived is not null ? T($"Sobrevoos em {city.Name}", $"Overflights in {city.Name}") : city.Name))</h2>
+                    <p class="location">@(selectedAddress?.Label ?? city.Label)</p>
+                </div>
+            </div>
+
+            <div class="period-bar">
+                <div class="period-row">
+                    <label for="active-period">@(selectedAddress is not null
+                        ? T("Período neste endereço", "Time period for this address")
+                        : T($"Período em {city.Name}", $"Time period for {city.Name}"))</label>
+                    <select id="active-period" value="@activePeriod" @onchange="ChangeActivePeriodAsync" disabled="@busy">
+                        <option value="@SearchPeriod.Recent">@(selectedAddress is not null ? T("Últimas 48 horas", "Past 48 hours") : T("Hoje e ao vivo", "Today & live"))</option>
+                        <option value="@SearchPeriod.Yesterday">@T("Ontem", "Yesterday")</option>
+                        <option value="@SearchPeriod.PreviousWeek">@T("Semana passada", "Last week")</option>
+                        <option value="@SearchPeriod.PreviousMonth">@T("Mês passado", "Last month")</option>
+                        <option value="@SearchPeriod.Custom">@T("Escolher datas", "Choose dates")</option>
+                    </select>
+                </div>
+                @if (activePeriod == SearchPeriod.Custom)
+                {
+                    <div class="period-custom">
+                        <div>
+                            <label for="active-date-from">@T("Data inicial", "Start date")</label>
+                            <input id="active-date-from" type="date" @bind="startDate" disabled="@busy" />
+                        </div>
+                        <div>
+                            <label for="active-date-to">@T("Data final", "End date")</label>
+                            <input id="active-date-to" type="date" @bind="endDate" disabled="@busy" />
+                        </div>
+                        <button type="button" class="apply-period" disabled="@busy" @onclick="ApplyCustomPeriodAsync">@T("Consultar período", "Apply period")</button>
+                    </div>
+                    <p class="hint">@T("Escolha até 31 dias, com data final até ontem no horário local.",
+                        "Choose up to 31 days, ending no later than yesterday in local time.")</p>
+                }
+            </div>
+
             @if (archived is { } history)
             {
-                <div class="results-header">
-                    <div>
-                        <h2 id="results-title">@(history.IsCity
-                            ? T($"Sobrevoos em {city.Name}", $"Overflights in {city.Name}")
-                            : T("Sobrevoos no período", "Overflights in the selected period"))</h2>
-                        <p class="location">@(history.IsCity ? city.Label : selectedAddress?.Label)</p>
-                    </div>
-                    @if (history.IsCity)
-                    {
-                        <button type="button" class="secondary" @onclick="BackToLive">@T("Ver hoje e ao vivo", "View today & live")</button>
-                    }
-                </div>
                 <p>@DisplayDate(history.From) – @DisplayDate(history.To) · @(history.IsCity
                     ? T("horário local da cidade", "local city time")
                     : T("horário do endereço", "local time at the address"))</p>
@@ -267,8 +291,6 @@
             else if (selectedAddress is not null)
             {
                 var last = Monitor.LastNear(city, selectedAddress.Position);
-                <h2 id="results-title">@T("Último sobrevoo perto do endereço", "Last flight near the address")</h2>
-                <p class="location">@selectedAddress.Label</p>
                 <p class="hint">@T("Busca em um raio de 500 metros, nos registros das últimas 48 horas.",
                     "Searches collected records from the past 48 hours within 500 meters.")</p>
                 <FlightMap City="city"
@@ -296,8 +318,6 @@
             }
             else
             {
-                <h2 id="results-title">@city.Name</h2>
-                <p class="location">@city.Label</p>
                 @if (city.Approximate)
                 {
                     <p class="hint">@T("Área aproximada de 10 km ao redor do centro da cidade.", "Approximate area within 10 km of the city center.")</p>
@@ -409,7 +429,8 @@
     private List<City> recentCities = [];
     private AddressMatch? selectedAddress;
     private ArchiveView? archived;
-    private SearchPeriod period;
+    private SearchPeriod searchPeriod;
+    private SearchPeriod activePeriod;
     private DateOnly? startDate;
     private DateOnly? endDate;
     private string query = "";
@@ -476,21 +497,9 @@
 
     private async Task SearchAsync()
     {
-        if (busy)
-            return;
         var term = query.Trim();
-
-        if (!addressMode && term.Length == 0)
-        {
-            await LoadCityForPeriodAsync(city);
+        if (busy || term.Length < 2)
             return;
-        }
-
-        if (term.Length < 2)
-        {
-            error = ("Digite pelo menos 2 caracteres para pesquisar.", "Enter at least 2 characters to search.");
-            return;
-        }
 
         var selectedCountry = country;
         if (addressMode && !string.IsNullOrWhiteSpace(addressCity))
@@ -510,7 +519,7 @@
             {
                 var matches = await Sources.FindAddressAsync(term, selectedCountry, lifetime.Token);
                 if (matches.Length == 1)
-                    await LoadAddressAsync(matches[0]);
+                    await LoadAddressAsync(matches[0], searchPeriod);
                 else
                 {
                     addressChoices = matches;
@@ -522,7 +531,7 @@
             {
                 var matches = await Sources.SearchAsync(term, selectedCountry, lifetime.Token);
                 if (matches.Length == 1)
-                    await LoadCityForPeriodAsync(matches[0]);
+                    await SelectCityCoreAsync(matches[0]);
                 else
                 {
                     cityChoices = matches;
@@ -550,19 +559,20 @@
         error = null;
         try
         {
-            await LoadCityForPeriodAsync(match);
-        }
-        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
-        catch (Exception ex) when (ex is HttpRequestException or IOException or TaskCanceledException)
-        {
-            status = null;
-            error = ("A consulta desta cidade falhou. Tente novamente em alguns instantes.",
-                "The city lookup failed. Try again in a moment.");
+            await SelectCityCoreAsync(match);
         }
         finally
         {
             busy = false;
         }
+    }
+
+    private async Task SelectCityCoreAsync(City match)
+    {
+        activePeriod = SearchPeriod.Recent;
+        SetLocation(match, null);
+        await RememberCityAsync(match);
+        status = ($"Voos de {match.Name} carregados.", $"Flights for {match.Name} loaded.");
     }
 
     private async Task SelectRecentCityAsync(City match)
@@ -574,25 +584,62 @@
         await SelectCityAsync(match);
     }
 
-    private async Task LoadCityForPeriodAsync(City match)
+    private async Task ChangeActivePeriodAsync(ChangeEventArgs args)
     {
-        Monitor.Register(match);
-        if (period == SearchPeriod.Recent)
+        if (busy || !Enum.TryParse<SearchPeriod>(args.Value?.ToString(), out var nextPeriod))
+            return;
+
+        activePeriod = nextPeriod;
+        error = null;
+
+        if (nextPeriod == SearchPeriod.Custom)
         {
-            SetLocation(match, null);
-            await RememberCityAsync(match);
-            status = ($"Voos de {match.Name} carregados.", $"Flights for {match.Name} loaded.");
+            status = ("Escolha as datas e clique em Consultar período.", "Choose dates and click Apply period.");
             return;
         }
 
-        await LoadCityArchiveAsync(match);
+        await ApplyActivePeriodAsync(nextPeriod);
     }
 
-    private void BackToLive()
+    private async Task ApplyCustomPeriodAsync()
     {
-        period = SearchPeriod.Recent;
-        SetLocation(city, null);
-        status = ($"Voos ao vivo de {city.Name} carregados.", $"Live flights for {city.Name} loaded.");
+        if (busy)
+            return;
+        await ApplyActivePeriodAsync(SearchPeriod.Custom);
+    }
+
+    private async Task ApplyActivePeriodAsync(SearchPeriod targetPeriod)
+    {
+        if (selectedAddress is { } address)
+        {
+            busy = true;
+            error = null;
+            try
+            {
+                await LoadAddressAsync(address, targetPeriod);
+            }
+            catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+            catch (Exception ex) when (ex is HttpRequestException or IOException or TaskCanceledException)
+            {
+                status = null;
+                error = ("A consulta deste endereço falhou. Tente novamente em alguns instantes.",
+                    "The address lookup failed. Try again in a moment.");
+            }
+            finally
+            {
+                busy = false;
+            }
+            return;
+        }
+
+        if (targetPeriod == SearchPeriod.Recent)
+        {
+            SetLocation(city, null);
+            status = ($"Voos ao vivo de {city.Name} carregados.", $"Live flights for {city.Name} loaded.");
+            return;
+        }
+
+        await LoadCityArchiveAsync(city, targetPeriod);
     }
 
     private void SetLocation(City match, AddressMatch? address, bool updateUrl = true)
@@ -618,7 +665,7 @@
         error = null;
         try
         {
-            await LoadAddressAsync(match);
+            await LoadAddressAsync(match, searchPeriod);
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
         catch (Exception ex) when (ex is HttpRequestException or IOException or TaskCanceledException)
@@ -633,11 +680,12 @@
         }
     }
 
-    private async Task LoadAddressAsync(AddressMatch match)
+    private async Task LoadAddressAsync(AddressMatch match, SearchPeriod targetPeriod)
     {
-        if (period != SearchPeriod.Recent)
+        activePeriod = targetPeriod;
+        if (targetPeriod != SearchPeriod.Recent)
         {
-            await LoadAddressArchiveAsync(match);
+            await LoadAddressArchiveAsync(match, targetPeriod);
             return;
         }
 
@@ -656,10 +704,10 @@
             : ("Último sobrevoo encontrado.", "Last recorded overflight found.");
     }
 
-    private async Task LoadCityArchiveAsync(City match)
+    private async Task LoadCityArchiveAsync(City match, SearchPeriod targetPeriod)
     {
         var zone = match.TimeZone;
-        if (!TryResolveDateRange(zone, out var from, out var to))
+        if (!TryResolveDateRange(zone, targetPeriod, out var from, out var to))
         {
             status = null;
             error = ("Escolha um intervalo válido de até 31 dias, terminando até ontem no horário local da cidade.",
@@ -668,7 +716,7 @@
         }
 
         busy = true;
-        status = ("Consultando o arquivo histórico…", "Searching the historical archive…");
+        status = ($"Consultando o arquivo histórico de {match.Name}…", $"Searching the historical archive for {match.Name}…");
         error = null;
         cityChoices = [];
         try
@@ -677,6 +725,7 @@
                 StartOfDay(to.AddDays(1), zone), lifetime.Token);
             city = match;
             selectedAddress = null;
+            activePeriod = targetPeriod;
             archived = new(from, to, zone, flights, IsCity: true);
             showResults = true;
             historyLimit = 12;
@@ -699,11 +748,11 @@
         }
     }
 
-    private async Task LoadAddressArchiveAsync(AddressMatch match)
+    private async Task LoadAddressArchiveAsync(AddressMatch match, SearchPeriod targetPeriod)
     {
         var zoneId = GeoTimeZone.TimeZoneLookup.GetTimeZone(match.Position.Lat, match.Position.Lon).Result;
         var zone = TimeZoneInfo.FindSystemTimeZoneById(zoneId);
-        if (!TryResolveDateRange(zone, out var from, out var to))
+        if (!TryResolveDateRange(zone, targetPeriod, out var from, out var to))
         {
             status = null;
             error = ("Escolha um intervalo válido de até 31 dias, terminando até ontem no horário do endereço.",
@@ -717,6 +766,7 @@
         {
             var flights = await Archive.FindNearAsync(match.Position, StartOfDay(from, zone),
                 StartOfDay(to.AddDays(1), zone), lifetime.Token);
+            activePeriod = targetPeriod;
             archived = new(from, to, zone, flights, IsCity: false);
             selectedAddress = match;
             showResults = true;
@@ -734,12 +784,12 @@
         }
     }
 
-    private bool TryResolveDateRange(TimeZoneInfo zone, out DateOnly from, out DateOnly to)
+    private bool TryResolveDateRange(TimeZoneInfo zone, SearchPeriod targetPeriod, out DateOnly from, out DateOnly to)
     {
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, zone).DateTime);
         var monday = today.AddDays(-((int)today.DayOfWeek + 6) % 7);
         var monthStart = today.AddDays(1 - today.Day);
-        (DateOnly? From, DateOnly? To) dates = period switch
+        (DateOnly? From, DateOnly? To) dates = targetPeriod switch
         {
             SearchPeriod.Yesterday => (today.AddDays(-1), today.AddDays(-1)),
             SearchPeriod.PreviousWeek => (monday.AddDays(-7), monday.AddDays(-1)),

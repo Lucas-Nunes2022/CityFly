@@ -91,6 +91,22 @@ input::placeholder { color: #5b6c81; opacity: 1; }
 .recent-chip.active { background: #deebf9; border-color: var(--blue); color: #103568; }
 
 .results-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: .75rem; margin-bottom: .35rem; }
+.period-bar {
+    margin: .75rem 0 .85rem; padding: .75rem .9rem;
+    background: #fff; border: 1px solid var(--line); border-radius: .65rem;
+}
+.period-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .8rem; }
+.period-row label { font-size: .92rem; font-weight: 650; }
+.period-row select { flex: 1 1 13rem; max-width: 18rem; min-height: 2.35rem; }
+.period-custom { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .65rem; margin-top: .7rem; }
+.period-custom > div { flex: 1 1 10rem; }
+.period-custom label { display: block; font-size: .88rem; font-weight: 650; margin-bottom: .25rem; }
+.period-custom input { width: 100%; min-height: 2.35rem; }
+.apply-period {
+    min-height: 2.35rem; padding: .35rem .85rem; color: #fff; background: var(--blue);
+    border: 1px solid var(--blue); border-radius: .45rem; font-weight: 650;
+}
+.apply-period:hover { background: #103e77; }
 .visual-map-wrap { margin-top: .85rem; background: #fff; border: 1px solid var(--line); border-radius: .75rem; overflow: hidden; }
 .visual-map { width: 100%; height: 18.5rem; background: #e8eff7; }
 .map-legend {
