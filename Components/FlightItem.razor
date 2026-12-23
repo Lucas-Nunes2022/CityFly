@@ -19,12 +19,23 @@
                     : T("Aeronave de asas rotativas", "Rotorcraft"))</p>
             }
         </div>
+        @{
+            var matchedRoute = route?.MatchFor(Row.Aircraft.Track.Position);
+            var routeUnreliable = route is not null && matchedRoute is null;
+        }
         <div class="destination">
-            @if (route?.Origin is { } origin)
+            @if (routeUnreliable)
             {
-                <p class="route-leg"><span class="summary-label">@T("Origem provável", "Likely origin")<span class="sr-only">: </span></span>@origin</p>
+                <p class="route-leg"><span class="summary-label">@T("Rota habitual", "Usual route")<span class="sr-only">: </span></span>@T("Origem e destino não confiáveis", "Origin and destination unreliable")</p>
             }
-            <p class="route-leg"><span class="summary-label">@T("Destino provável", "Likely destination")<span class="sr-only">: </span></span>@(route?.Destination.ToString() ?? (routeLoading ? T("Consultando…", "Checking…") : T("Não informado", "Unavailable")))</p>
+            else
+            {
+                @if (matchedRoute?.Origin is { } origin)
+                {
+                    <p class="route-leg"><span class="summary-label">@T("Origem provável", "Likely origin")<span class="sr-only">: </span></span>@origin</p>
+                }
+                <p class="route-leg"><span class="summary-label">@T("Destino provável", "Likely destination")<span class="sr-only">: </span></span>@(matchedRoute?.Destination.ToString() ?? (routeLoading ? T("Consultando…", "Checking…") : T("Não informado", "Unavailable")))</p>
+            }
         </div>
         <p class="flight-time"><span class="summary-label">@(Row.Status == FlightStatus.Approaching ? T("Estimativa", "Estimated time") : T("Passagem", "Overflight time"))<span class="sr-only">: </span></span><time datetime="@Row.EventTime.ToString("O")">@Local(Row.EventTime, "HH:mm")</time></p>
     </div>

@@ -153,11 +153,14 @@ public sealed class PublicData(IHttpClientFactory clients, IConfiguration config
             using var data = await GetAsync($"{RoutesUrl}/routes/{candidate[..2]}/{candidate}.json",
                 metadata, token, missingAllowed: true);
             if (data is not null && data.RootElement.TryGetProperty("_airports", out var airports)
-                && airports.GetArrayLength() >= 2
-                && ParseAirport(airports[airports.GetArrayLength() - 1]) is { } destination)
+                && airports.GetArrayLength() >= 2)
             {
-                route = new(ParseAirport(airports[0]), destination);
-                break;
+                var stops = airports.EnumerateArray().Select(ParseAirport).OfType<Airport>().ToArray();
+                if (stops.Length >= 2)
+                {
+                    route = new(stops[0], stops[^1], stops);
+                    break;
+                }
             }
         }
 
@@ -190,7 +193,12 @@ public sealed class PublicData(IHttpClientFactory clients, IConfiguration config
     private static Airport? ParseAirport(JsonElement item)
     {
         var code = item.String("iata") ?? item.String("icao");
-        return code is null ? null : new(code, item.String("location"));
+        if (code is null)
+            return null;
+        Point? position = item.Number("lat") is { } lat && item.Number("lon") is { } lon
+            ? new Point(lat, lon)
+            : null;
+        return new(code, item.String("location"), position);
     }
 
     private async Task<JsonDocument?> GetAsync(string url, RequestSpacing spacing, CancellationToken token,

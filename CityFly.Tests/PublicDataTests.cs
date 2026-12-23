@@ -92,6 +92,34 @@ public sealed class PublicDataTests
         Assert.Contains(queries, q => q.Contains("accept-language=en"));
     }
 
+    [Fact]
+    public void FlightRouteMatchFor_AcceptsPlausibleRoute_RejectsDistantStaleRoute_AndSelectsActiveLeg()
+    {
+        var ouroPreto = new Point(-10.748, -62.215);
+
+        var pvh = new Airport("PVH", "Porto Velho", new Point(-8.709, -63.902));
+        var cgb = new Airport("CGB", "Cuiabá", new Point(-15.653, -56.117));
+        var validRoute = new FlightRoute(pvh, cgb, [pvh, cgb]);
+        var matchedValid = validRoute.MatchFor(ouroPreto);
+        Assert.NotNull(matchedValid);
+        Assert.Equal("Cuiabá (CGB)", matchedValid.Destination.ToString());
+
+        var bsb = new Airport("BSB", "Brasília", new Point(-15.869, -47.921));
+        var vcp = new Airport("VCP", "Campinas", new Point(-23.007, -47.134));
+        var staleRoute = new FlightRoute(bsb, vcp, [bsb, vcp]);
+        Assert.Null(staleRoute.MatchFor(ouroPreto));
+
+        var gig = new Airport("GIG", "Rio De Janeiro", new Point(-22.810, -43.251));
+        var rec = new Airport("REC", "Recife", new Point(-8.126, -34.923));
+        var lis = new Airport("LIS", "Lisbon", new Point(38.781, -9.136));
+        var multiLeg = new FlightRoute(gig, lis, [gig, rec, lis]);
+        var overEspiritoSanto = new Point(-19.90, -41.06);
+        var activeLeg = multiLeg.MatchFor(overEspiritoSanto);
+        Assert.NotNull(activeLeg);
+        Assert.Equal("Rio De Janeiro (GIG)", activeLeg.Origin?.ToString());
+        Assert.Equal("Recife (REC)", activeLeg.Destination.ToString());
+    }
+
     internal static PublicData CreatePublicData(Func<HttpRequestMessage, HttpResponseMessage> responder)
     {
         var config = new ConfigurationBuilder().AddInMemoryCollection().Build();

@@ -60,12 +60,42 @@ public record FlightRow(string Id, Aircraft Aircraft, FlightStatus Status, DateT
 public record CityView(DateTimeOffset Started, DateTimeOffset? Updated, bool FeedUnavailable,
     IReadOnlyList<FlightRow> Flights);
 
-public record Airport(string Code, string? City)
+public record Airport(string Code, string? City, Point? Position = null)
 {
     public override string ToString() => string.IsNullOrWhiteSpace(City) ? Code : $"{City} ({Code})";
 }
 
-public record FlightRoute(Airport? Origin, Airport Destination);
+public record FlightRoute(Airport? Origin, Airport Destination, IReadOnlyList<Airport>? Stops = null)
+{
+    public FlightRoute? MatchFor(Point position)
+    {
+        IReadOnlyList<Airport> airports = Stops is { Count: >= 2 } ? Stops
+            : Origin is not null ? [Origin, Destination]
+            : [Destination];
+        if (airports.Count < 2 || airports.Any(airport => airport.Position is null))
+            return this;
+
+        (Airport From, Airport To, double Detour, double Direct)? best = null;
+        for (var i = 0; i < airports.Count - 1; i++)
+        {
+            var from = airports[i];
+            var to = airports[i + 1];
+            var direct = Geography.Distance(from.Position!.Value, to.Position!.Value);
+            var detour = Geography.Distance(from.Position.Value, position)
+                + Geography.Distance(position, to.Position.Value) - direct;
+            if (best is null || detour < best.Value.Detour)
+                best = (from, to, detour, direct);
+        }
+
+        if (best is null)
+            return this;
+
+        var maxDetour = Math.Max(450, best.Value.Direct * 0.35);
+        return best.Value.Detour <= maxDetour
+            ? new FlightRoute(best.Value.From, best.Value.To, Stops)
+            : null;
+    }
+}
 public record GroundAddress(string? Neighborhood, string? Road, string? Locality);
 public record AddressMatch(string Label, Point Position, string CityQuery, string CityName, string Country);
 public record LastOverflight(FlightRow Flight, TrackPoint Point, double DistanceKm, bool Estimated);
