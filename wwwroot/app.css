@@ -174,7 +174,8 @@ input::placeholder { color: #5b6c81; opacity: 1; }
 .flight { background: #fff; border: 1px solid var(--line); border-radius: .65rem; padding: .7rem .8rem; }
 .archive-time { color: var(--muted); font-size: .9rem; padding: .25rem 0; }
 .flight-summary { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.25fr) auto; gap: .6rem; align-items: start; overflow-wrap: anywhere; }
-.destination span, .flight-time span { display: block; font-size: .78rem; color: var(--muted); font-weight: 650; }
+.summary-label { display: block; font-size: .78rem; color: var(--muted); font-weight: 650; }
+.route-leg + .route-leg { margin-top: .35rem; }
 .flight-time { text-align: end; font-variant-numeric: tabular-nums; }
 .aircraft-kind { font-size: .84rem; color: #244c78; font-weight: 650; }
 details { margin-top: .4rem; }

@@ -19,21 +19,20 @@
                     : T("Aeronave de asas rotativas", "Rotorcraft"))</p>
             }
         </div>
-        <p class="destination"><span>@T("Destino provável", "Likely destination")</span>
-            @(route?.Destination.ToString() ?? (routeLoading ? T("Consultando…", "Checking…") : T("Não informado", "Unavailable")))</p>
-        <p class="flight-time"><span>@(Row.Status == FlightStatus.Approaching ? T("Estimativa", "Estimated time") : T("Passagem", "Overflight time"))</span>
-            <time datetime="@Row.EventTime.ToString("O")">@Local(Row.EventTime, "HH:mm")</time>
-        </p>
+        <div class="destination">
+            @if (route?.Origin is { } origin)
+            {
+                <p class="route-leg"><span class="summary-label">@T("Origem provável", "Likely origin")<span class="sr-only">: </span></span>@origin</p>
+            }
+            <p class="route-leg"><span class="summary-label">@T("Destino provável", "Likely destination")<span class="sr-only">: </span></span>@(route?.Destination.ToString() ?? (routeLoading ? T("Consultando…", "Checking…") : T("Não informado", "Unavailable")))</p>
+        </div>
+        <p class="flight-time"><span class="summary-label">@(Row.Status == FlightStatus.Approaching ? T("Estimativa", "Estimated time") : T("Passagem", "Overflight time"))<span class="sr-only">: </span></span><time datetime="@Row.EventTime.ToString("O")">@Local(Row.EventTime, "HH:mm")</time></p>
     </div>
     <details>
         <summary>@T("Detalhes de", "Details for") @Row.Aircraft.Name</summary>
         <dl class="flight-facts">
             <dt>@T("Matrícula", "Registration")</dt><dd>@(Row.Aircraft.Registration ?? T("Não informada", "Unavailable"))</dd>
             <dt>@T("Tipo ICAO", "ICAO type")</dt><dd>@(Row.Aircraft.Type ?? T("Não informado", "Unavailable"))</dd>
-            @if (route?.Origin is { } origin)
-            {
-                <dt>@T("Origem provável", "Likely origin")</dt><dd>@origin</dd>
-            }
             <dt>@T("Última altitude recebida", "Last reported altitude")</dt>
             <dd>@FormatAltitude(Row.Aircraft.Track.Altitude)</dd>
             @if (Row.Aircraft.Speed is { } speed)
