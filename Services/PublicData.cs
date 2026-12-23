@@ -148,19 +148,40 @@ public sealed class PublicData(IHttpClientFactory clients, IConfiguration config
         if (TryRoute(callsign, out var route))
             return route;
 
-        using var data = await GetAsync($"{RoutesUrl}/routes/{callsign![..2]}/{callsign}.json",
-            metadata, token, missingAllowed: true);
-        if (data is not null && data.RootElement.TryGetProperty("_airports", out var airports)
-            && airports.GetArrayLength() == 2 && ParseAirport(airports[1]) is { } airport)
+        foreach (var candidate in RouteCandidates(callsign!))
         {
-            route = new(ParseAirport(airports[0]), airport);
+            using var data = await GetAsync($"{RoutesUrl}/routes/{candidate[..2]}/{candidate}.json",
+                metadata, token, missingAllowed: true);
+            if (data is not null && data.RootElement.TryGetProperty("_airports", out var airports)
+                && airports.GetArrayLength() >= 2
+                && ParseAirport(airports[airports.GetArrayLength() - 1]) is { } destination)
+            {
+                route = new(ParseAirport(airports[0]), destination);
+                break;
+            }
         }
+
         cache.Set("route:" + callsign, route, new MemoryCacheEntryOptions
         {
             AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(route is null ? 45 : 180),
             Size = 1
         });
         return route;
+    }
+
+    private static IEnumerable<string> RouteCandidates(string callsign)
+    {
+        yield return callsign;
+        var match = Regex.Match(callsign, "^([A-Z]{3})(0+)([1-9][0-9A-Z]*)$");
+        if (match.Success)
+        {
+            yield return match.Groups[1].Value + match.Groups[3].Value;
+            yield break;
+        }
+
+        var digitsOnly = Regex.Match(callsign, "^([A-Z]{3})([1-9][0-9]{0,2})$");
+        if (digitsOnly.Success && digitsOnly.Groups[2].Value.Length < 3)
+            yield return digitsOnly.Groups[1].Value + digitsOnly.Groups[2].Value.PadLeft(3, '0');
     }
 
     private static bool HasFlightNumber(string? callsign) =>

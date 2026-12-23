@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Caching.Memory;
 
@@ -45,10 +46,10 @@ public sealed class HistoricalFlights(IHttpClientFactory clients, PublicData pub
                     FROM samples
                 )
                 SELECT toUnixTimestamp64Milli(max(time)) AS stamp, icao,
-                    argMaxIf(r, time, r != '') AS registration,
-                    argMaxIf(t, time, t != '') AS type,
-                    argMaxIf("desc", time, "desc" != '') AS model,
-                    argMaxIf(aircraft_flight, time, aircraft_flight != '') AS callsign,
+                    argMaxIf(trimBoth(r), time, trimBoth(r) != '') AS registration,
+                    argMaxIf(trimBoth(t), time, trimBoth(t) != '') AS type,
+                    argMaxIf(trimBoth("desc"), time, trimBoth("desc") != '') AS model,
+                    argMaxIf(trimBoth(aircraft_flight), time, trimBoth(aircraft_flight) != '') AS callsign,
                     argMaxIf(toString(aircraft_category), time, toString(aircraft_category) != '') AS category,
                     argMax(tuple(lat, lon, altitude), time) AS hit
                 FROM passages
@@ -60,10 +61,12 @@ public sealed class HistoricalFlights(IHttpClientFactory clients, PublicData pub
 
             using var json = await QueryAsync(sql, address, start, end, null, token);
             var results = json.RootElement.GetProperty("data").EnumerateArray()
-                .Select(row => ParsePassage(row, address)).ToArray();
+                .Select(row => ParsePassage(row, address)).ToList();
+            await EnrichMissingMetadataAsync(results, address, token);
+            var array = results.ToArray();
             var expiry = end >= DateTimeOffset.UtcNow.AddDays(-3) ? TimeSpan.FromMinutes(20) : TimeSpan.FromHours(12);
-            cache.Set(key, results, new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = expiry, Size = 1 });
-            return results;
+            cache.Set(key, array, new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = expiry, Size = 1 });
+            return array;
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException or KeyNotFoundException)
         {
@@ -110,10 +113,10 @@ public sealed class HistoricalFlights(IHttpClientFactory clients, PublicData pub
                     FROM samples
                 )
                 SELECT toUnixTimestamp64Milli(max(time)) AS stamp, icao,
-                    argMaxIf(r, time, r != '') AS registration,
-                    argMaxIf(t, time, t != '') AS type,
-                    argMaxIf("desc", time, "desc" != '') AS model,
-                    argMaxIf(aircraft_flight, time, aircraft_flight != '') AS callsign,
+                    argMaxIf(trimBoth(r), time, trimBoth(r) != '') AS registration,
+                    argMaxIf(trimBoth(t), time, trimBoth(t) != '') AS type,
+                    argMaxIf(trimBoth("desc"), time, trimBoth("desc") != '') AS model,
+                    argMaxIf(trimBoth(aircraft_flight), time, trimBoth(aircraft_flight) != '') AS callsign,
                     argMaxIf(toString(aircraft_category), time, toString(aircraft_category) != '') AS category,
                     argMin(tuple(lat, lon, altitude, toUnixTimestamp64Milli(time)), time) AS first_hit,
                     argMin(tuple(lat, lon, altitude, toUnixTimestamp64Milli(time)), greatCircleDistance({lon:Float64}, {lat:Float64}, lon, lat)) AS closest_hit,
@@ -136,6 +139,7 @@ public sealed class HistoricalFlights(IHttpClientFactory clients, PublicData pub
                         break;
                 }
             }
+            await EnrichMissingMetadataAsync(results, city.Center, token);
             var array = results.ToArray();
             var expiry = end >= DateTimeOffset.UtcNow.AddDays(-3) ? TimeSpan.FromMinutes(20) : TimeSpan.FromHours(12);
             cache.Set(key, array, new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = expiry, Size = 1 });
@@ -148,6 +152,100 @@ public sealed class HistoricalFlights(IHttpClientFactory clients, PublicData pub
         finally
         {
             requests.Release();
+        }
+    }
+
+    private async Task EnrichMissingMetadataAsync(List<LastOverflight> results, Point center, CancellationToken token)
+    {
+        var targets = new List<(int Index, string Hex, DateTimeOffset Time)>();
+        for (var i = 0; i < Math.Min(results.Count, ResultLimit) && targets.Count < 24; i++)
+        {
+            var aircraft = results[i].Flight.Aircraft;
+            if ((aircraft.Callsign is null || aircraft.Type is null || aircraft.Registration is null)
+                && Regex.IsMatch(aircraft.Hex, "^[0-9a-fA-F]{4,8}$"))
+            {
+                targets.Add((i, aircraft.Hex.ToLowerInvariant(), results[i].Point.Time));
+            }
+        }
+        if (targets.Count == 0)
+            return;
+
+        try
+        {
+            var bounds = SpatialFilter(center, 0.5);
+            var windows = string.Join(" OR ", targets.Select(t =>
+            {
+                var from = t.Time.AddMinutes(-15).ToUnixTimeMilliseconds();
+                var to = t.Time.AddMinutes(15).ToUnixTimeMilliseconds();
+                return FormattableString.Invariant(
+                    $"(icao = '{t.Hex}' AND time >= fromUnixTimestamp64Milli({from}) AND time <= fromUnixTimestamp64Milli({to}))");
+            }));
+
+            var sql = $$"""
+                SELECT icao,
+                    toUnixTimestamp64Milli(max(time)) AS stamp,
+                    argMaxIf(trimBoth(aircraft_flight), time, trimBoth(aircraft_flight) != '') AS callsign,
+                    argMaxIf(trimBoth(r), time, trimBoth(r) != '') AS registration,
+                    argMaxIf(trimBoth(t), time, trimBoth(t) != '') AS type,
+                    argMaxIf(trimBoth("desc"), time, trimBoth("desc") != '') AS model
+                FROM planes_mercator
+                WHERE data_source = 'adsb.lol'
+                    AND ({{bounds}})
+                    AND ({{windows}})
+                    AND (trimBoth(aircraft_flight) != '' OR trimBoth(r) != '' OR trimBoth(t) != '' OR trimBoth("desc") != '')
+                GROUP BY icao, intDiv(toUnixTimestamp(time), 1800)
+                LIMIT 100
+                FORMAT JSON
+                """;
+
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+            timeout.CancelAfter(TimeSpan.FromSeconds(4));
+            var endpoint = config["Sources:HistoricalAdsb"] ?? "https://kvzqttvc2n.eu-west-1.aws.clickhouse-staging.com/";
+            var url = QueryHelpers.AddQueryString(endpoint, new Dictionary<string, string?> { ["user"] = "website" });
+            using var client = clients.CreateClient("public");
+            using var response = await client.PostAsync(url, new StringContent(sql), timeout.Token);
+            if (!response.IsSuccessStatusCode)
+                return;
+
+            using var json = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(timeout.Token), cancellationToken: timeout.Token);
+            var buckets = json.RootElement.GetProperty("data").EnumerateArray()
+                .Select(item => (
+                    Hex: item.GetProperty("icao").GetString()!.ToLowerInvariant(),
+                    Time: DateTimeOffset.FromUnixTimeMilliseconds(item.GetProperty("stamp").GetInt64()),
+                    Callsign: item.String("callsign"),
+                    Registration: item.String("registration"),
+                    Type: item.String("type"),
+                    Model: item.String("model")
+                )).ToArray();
+
+            foreach (var target in targets)
+            {
+                var match = buckets
+                    .Where(b => b.Hex == target.Hex && Math.Abs((b.Time - target.Time).TotalMinutes) <= 25)
+                    .OrderBy(b => Math.Abs((b.Time - target.Time).TotalSeconds))
+                    .FirstOrDefault();
+                if (match.Hex is null)
+                    continue;
+
+                var existing = results[target.Index];
+                var old = existing.Flight.Aircraft;
+                var updated = publicData.DescribeAircraft(
+                    old.Hex,
+                    old.Callsign ?? match.Callsign,
+                    old.Registration ?? match.Registration,
+                    old.Type ?? match.Type,
+                    old.Model ?? match.Model,
+                    old.Track,
+                    old.Speed,
+                    old.Heading,
+                    old.Category,
+                    old.Source);
+                results[target.Index] = existing with { Flight = existing.Flight with { Aircraft = updated } };
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException or JsonException or InvalidOperationException)
+        {
+            // Enrichment is best-effort and must never fail the primary historical search.
         }
     }
 
