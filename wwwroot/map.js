@@ -21,12 +21,14 @@ window.cityFlyMap = (() => {
         const cls = item.status === "overhead" ? "cf-pin-overhead"
             : item.status === "approaching" ? "cf-pin-approaching"
             : "cf-pin-passed";
-        const glyph = item.rotorcraft ? "✦" : "✈";
-        const angle = typeof item.heading === "number" && !item.rotorcraft ? item.heading - 90 : 0;
+        const angle = typeof item.heading === "number" && !item.rotorcraft ? item.heading : 0;
         const transform = angle ? ` style="transform:rotate(${Math.round(angle)}deg)"` : "";
+        const svg = item.rotorcraft
+            ? `<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" focusable="false"><circle cx="12" cy="12" r="4"/><path d="M3 12h18M12 3v18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>`
+            : `<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" focusable="false"${transform}><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z"/></svg>`;
         return L.divIcon({
             className: `cf-pin ${cls}`,
-            html: `<span class="cf-pin-glyph"${transform}>${glyph}</span>`,
+            html: `<span class="cf-pin-glyph">${svg}</span>`,
             iconSize: [26, 26],
             iconAnchor: [13, 13],
             popupAnchor: [0, -13]

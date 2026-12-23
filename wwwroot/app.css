@@ -36,7 +36,7 @@ button:disabled { cursor: wait; opacity: .75; }
     border: 1px solid #7890aa; border-radius: .45rem; font-weight: 650;
 }
 .menu-toggle:hover { background: #274a70; }
-.menu-icon { font-size: 1rem; line-height: 1; }
+.menu-icon { display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
 .site-nav { background: #173353; border-top: 1px solid #2b4c72; }
 .nav-list { list-style: none; margin: 0; padding: .55rem 0; display: flex; flex-wrap: wrap; gap: .4rem; }
 .nav-list a {
@@ -125,7 +125,7 @@ form.period-bar .period-row label { display: inline; margin: 0; font-size: .92re
     border: 2px solid #fff; box-shadow: 0 2px 6px rgba(16, 38, 65, .35);
     font-size: .82rem; line-height: 1;
 }
-.cf-pin-glyph { display: inline-block; }
+.cf-pin-glyph { display: inline-flex; align-items: center; justify-content: center; }
 .cf-pin-overhead { background: #134d96; }
 .cf-pin-approaching { background: #b46509; }
 .cf-pin-passed { background: #4b6584; }
